@@ -4,6 +4,9 @@ import request from 'supertest';
 const query = jest.fn();
 jest.mock('../src/db', () => ({ pool: { query: (...args: unknown[]) => query(...args) } }));
 
+const add = jest.fn();
+jest.mock('../src/ingestion/syncWorker', () => ({ syncQueue: { add: (...a: unknown[]) => add(...a) }, JOB_NAME: 'mls-sync' }));
+
 import { app } from '../src/app';
 
 const row = {
@@ -22,7 +25,10 @@ const row = {
   property_type: 'condo',
 };
 
-beforeEach(() => query.mockReset());
+beforeEach(() => {
+  query.mockReset();
+  add.mockReset();
+});
 
 describe('GET /health', () => {
   it('reports healthy when the database answers', async () => {
@@ -133,4 +139,42 @@ it('returns JSON 404 for unknown routes', async () => {
   const res = await request(app).get('/nope');
   expect(res.status).toBe(404);
   expect(res.body).toEqual({ error: 'Not found' });
+});
+
+describe('POST /api/admin/trigger-sync', () => {
+  const KEY = 'test-admin-key-123';
+  afterEach(() => {
+    delete process.env.ADMIN_API_KEY;
+  });
+
+  it('is disabled when ADMIN_API_KEY is not configured', async () => {
+    const res = await request(app).post('/api/admin/trigger-sync').set('x-admin-api-key', 'anything');
+    expect(res.status).toBe(503);
+    expect(add).not.toHaveBeenCalled();
+  });
+
+  it.each([[undefined], ['wrong-key'], [`${KEY}x`]])('rejects key %p with 401', async (key) => {
+    process.env.ADMIN_API_KEY = KEY;
+    const req = request(app).post('/api/admin/trigger-sync');
+    const res = await (key ? req.set('x-admin-api-key', key) : req);
+    expect(res.status).toBe(401);
+    expect(add).not.toHaveBeenCalled();
+  });
+
+  it('queues a sync job with the right key', async () => {
+    process.env.ADMIN_API_KEY = KEY;
+    add.mockResolvedValueOnce({ id: '7' });
+    const res = await request(app).post('/api/admin/trigger-sync').set('x-admin-api-key', KEY);
+    expect(res.status).toBe(202);
+    expect(res.body).toEqual({ jobId: '7', status: 'queued' });
+    expect(add).toHaveBeenCalledWith('mls-sync', expect.objectContaining({ requestedAt: expect.any(String) }));
+  });
+
+  it('returns 503 when Redis is unavailable', async () => {
+    process.env.ADMIN_API_KEY = KEY;
+    add.mockRejectedValueOnce(new Error('ECONNREFUSED'));
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    const res = await request(app).post('/api/admin/trigger-sync').set('x-admin-api-key', KEY);
+    expect(res.status).toBe(503);
+  });
 });

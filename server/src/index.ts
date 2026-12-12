@@ -9,11 +9,21 @@ const server = app.listen(port, '0.0.0.0', () => {
   console.log(`Server running on port ${port}`);
 });
 
+// The MLS sync worker runs alongside the API when Redis is configured.
+const worker = process.env.REDIS_URL
+  ? import('./ingestion/syncWorker').then((m) => {
+      m.startSyncWorker();
+      return m;
+    })
+  : null;
+
 // Clean shutdown so `docker compose down` doesn't wait for the 10s kill timeout.
 const shutdown = (signal: string) => {
   console.log(`${signal} received, shutting down`);
-  server.close(() => {
-    pool.end().finally(() => process.exit(0));
+  server.close(async () => {
+    await worker?.then((m) => m.stopSyncWorker()).catch(() => {});
+    await pool.end().catch(() => {});
+    process.exit(0);
   });
 };
 process.on('SIGTERM', () => shutdown('SIGTERM'));

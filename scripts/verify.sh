@@ -1,8 +1,9 @@
 #!/usr/bin/env sh
-# Day 5: verify health and networking across all three layers.
+# Verify health and networking across all services (db, redis, mock RESO, api, client).
 # Usage: ./scripts/verify.sh   (run from the repo root after `docker compose up -d`)
 set -u
 
+[ -f .env ] && ADMIN_API_KEY="${ADMIN_API_KEY:-$(grep '^ADMIN_API_KEY=' .env | cut -d= -f2-)}"
 API="http://localhost:${PORT:-5000}"
 CLIENT="http://localhost:${CLIENT_PORT:-3000}"
 fail=0
@@ -28,7 +29,7 @@ echo
 check "db: pg_isready inside container" \
   "docker compose exec -T db sh -c 'pg_isready -U \"\$POSTGRES_USER\" -d \"\$POSTGRES_DB\"'"
 check "db: seed rows present" \
-  "docker compose exec -T db sh -c 'psql -U \"\$POSTGRES_USER\" -d \"\$POSTGRES_DB\" -tAc \"SELECT COUNT(*) FROM properties\"' | grep -q '^3$'"
+  "docker compose exec -T db sh -c 'psql -U \"\$POSTGRES_USER\" -d \"\$POSTGRES_DB\" -tAc \"SELECT COUNT(*) FROM properties\"' | grep -qE '^[34]$'"
 check "host -> api: GET /health is healthy" \
   "curl -fsS $API/health | grep -q '\"status\":\"healthy\"'"
 check "host -> api: GET /api/properties returns seed data" \
@@ -45,6 +46,12 @@ check "client -> api over platform-net (service name 'api')" \
   "docker compose exec -T client wget -qO- http://api:${PORT:-5000}/health"
 check "host -> client: Vite dev server serves index.html" \
   "curl -fsS $CLIENT/ | grep -q '<div id=\"root\">'"
+check "redis: responds to PING" \
+  "docker compose exec -T redis redis-cli ping | grep -q PONG"
+check "api: POST /api/admin/trigger-sync without a key is rejected (401)" \
+  "[ \"\$(curl -s -o /dev/null -w '%{http_code}' -X POST $API/api/admin/trigger-sync)\" = 401 ]"
+check "api -> redis -> mock RESO -> db: MLS sync job adds listing prop-104" \
+  "curl -fsS -X POST $API/api/admin/trigger-sync -H 'x-admin-api-key: $ADMIN_API_KEY' | grep -q queued && sleep 4 && curl -fsS $API/api/properties | grep -q 'Silver Lake Townhome'"
 
 echo
 if [ $fail -eq 0 ]; then echo "All checks passed."; else echo "Some checks failed. See: docker compose logs"; fi

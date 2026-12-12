@@ -155,11 +155,15 @@ export default function App() {
             )}
 
             {state.status === 'error' && (
+              // role="alert" is announced immediately (it implies aria-live="assertive").
               <div role="alert" className="mb-4 rounded-md border-2 border-danger bg-red-50 p-4">
-                <p className="font-semibold text-danger">Couldn’t load properties.</p>
-                <p className="mt-1 text-ink">{state.message}</p>
+                <h3 className="font-bold text-danger">Service Temporarily Unavailable</h3>
+                <p className="mt-1 text-ink">
+                  Unable to load property listings right now. Our database may be temporarily offline.
+                </p>
+                <p className="mt-1 text-sm text-ink-muted">Details: {state.message}</p>
                 <button type="button" onClick={onRetry} className="btn-primary mt-3">
-                  Try again
+                  Retry Connection
                 </button>
               </div>
             )}
@@ -190,7 +194,10 @@ export default function App() {
             )}
 
             {visible.length > 0 && (
+              // role="list": Safari/VoiceOver drop list semantics when list-style is none.
+              // eslint-disable-next-line jsx-a11y/no-redundant-roles
               <ul
+                role="list"
                 aria-busy={state.status === 'loading'}
                 aria-labelledby="results-heading"
                 className={`grid list-none gap-6 p-0 sm:grid-cols-2 xl:grid-cols-3 ${state.status === 'loading' ? 'opacity-60' : ''}`}

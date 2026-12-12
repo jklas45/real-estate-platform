@@ -1,8 +1,8 @@
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { axe } from 'jest-axe';
 import { useState } from 'react';
-import { PropertyCard } from './PropertyCard';
+import { PHOTO_FALLBACK, PropertyCard } from './PropertyCard';
 import { makeProperty } from '../test/fixtures';
 
 const property = makeProperty();
@@ -91,13 +91,21 @@ describe('PropertyCard', () => {
     expect(screen.getByRole('link', { name: property.title })).toHaveFocus();
   });
 
-  it('describes the image and labels each detail for screen readers', () => {
+  it('describes the image and lists each fact once, in plain words', () => {
     render(<Harness />);
     expect(screen.getByRole('img', { name: property.imageAlt })).toBeInTheDocument();
-    const terms = screen.getAllByRole('term').map((t) => t.textContent);
-    expect(terms).toEqual(['Bedrooms', 'Bathrooms', 'Interior size', 'Property type']);
-    expect(screen.getByText('3 beds')).toBeInTheDocument();
+    const list = screen.getByRole('list', { name: 'Property details' });
+    const items = within(list).getAllByRole('listitem').map((li) => li.textContent);
+    expect(items).toEqual(['3 beds', '2 baths', '2,100 sq ftsquare feet', 'Single-family home']);
+    // "sq ft" is hidden from assistive tech, which hears "square feet" instead.
+    expect(within(list).getByText('sq ft')).toHaveAttribute('aria-hidden', 'true');
     expect(screen.getByText('$1,250,000')).toBeInTheDocument();
+  });
+
+  it('renders the address as one text run (no fragmented reading)', () => {
+    render(<Harness />);
+    const address = screen.getByText('1428 Elm Avenue, Pasadena, CA 91104');
+    expect(address.childNodes).toHaveLength(1);
   });
 
   it('hides the decorative heart icon from assistive tech', () => {
@@ -110,5 +118,27 @@ describe('PropertyCard', () => {
   it('supports a different heading level', () => {
     render(<PropertyCard property={property} isFavorite={false} onToggleFavorite={() => {}} headingLevel={2} />);
     expect(screen.getByRole('heading', { level: 2, name: property.title })).toBeInTheDocument();
+  });
+
+  it('swaps a dead photo for the fallback, once, keeping the alt text and size', () => {
+    render(<Harness />);
+    const img = screen.getByRole('img', { name: property.imageAlt });
+    expect(img).toHaveAttribute('src', property.imageUrl);
+    fireEvent.error(img);
+    expect(img).toHaveAttribute('src', PHOTO_FALLBACK);
+    expect(img).toHaveAttribute('alt', property.imageAlt);
+    expect(img).toHaveAttribute('width', '800');
+    expect(img).toHaveAttribute('height', '533');
+    expect(img.className).toMatch(/aspect-\[3\/2\]/);
+    fireEvent.error(img); // a failing fallback must not loop
+    expect(img).toHaveAttribute('src', PHOTO_FALLBACK);
+  });
+
+  it('retries the real photo when the listing gets a new image URL', () => {
+    const { rerender } = render(<PropertyCard property={property} isFavorite={false} onToggleFavorite={() => {}} />);
+    fireEvent.error(screen.getByRole('img'));
+    const fixed = { ...property, imageUrl: 'https://example.com/fixed.jpg' };
+    rerender(<PropertyCard property={fixed} isFavorite={false} onToggleFavorite={() => {}} />);
+    expect(screen.getByRole('img')).toHaveAttribute('src', 'https://example.com/fixed.jpg');
   });
 });

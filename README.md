@@ -1,13 +1,13 @@
 # Real Estate Platform
 
-Accessible property-search app: **PostgreSQL 16 + Express/TypeScript API + React/Vite/Tailwind client**, fully containerized, built to WCAG 2.1 AA. It covers the 4-week plan (environment → component library → live search → audits, CI and production build). See [`EVIDENCE.md`](EVIDENCE.md) for results and screenshots.
+Accessible property-search app: **PostgreSQL 16 + Express/TypeScript API + React/Vite/Tailwind client**, with an **MLS sync** (BullMQ + Redis, RESO Web API), fully containerized, built to WCAG 2.1 AA. It covers the 4-week plan (environment → component library → live search → audits, CI and production build). See [`EVIDENCE.md`](EVIDENCE.md) for results and screenshots.
 
 ## Quick start (development)
 
 ```bash
 cp .env.example .env
 docker compose up --build -d
-./scripts/verify.sh          # 10 health and networking checks across db, api and client
+./scripts/verify.sh          # 13 checks across db, redis, mock RESO, api and client
 ```
 
 Open <http://localhost:3000>. Edits to `client/src` and `server/src` hot-reload inside the containers.
@@ -22,11 +22,22 @@ docker compose -f docker-compose.prod.yml up --build -d     # http://localhost:8
 
 Multi-stage images. nginx serves the built app and proxies `/api` and `/health` to the API on the same origin, with security headers (CSP, X-Frame-Options and others). The API runs as a non-root user without dev dependencies. Only port 8080 is published.
 
+## MLS sync
+
+The API runs a BullMQ worker (queue `mls-sync-queue`, Redis) that imports listings from a RESO Web API (`RESO_API_BASE_URL`; a mock RESO API is bundled). Jobs retry 3 times with exponential backoff (2 s, 4 s), and failed jobs stay in Redis for inspection. A sync only inserts or updates listings, never deletes them.
+
+```bash
+# Trigger a sync (production: the admin API listens on 127.0.0.1:5000 only, and nginx refuses /api/admin/)
+curl -X POST http://localhost:5000/api/admin/trigger-sync -H "x-admin-api-key: $ADMIN_API_KEY"
+```
+
+Set a long random `ADMIN_API_KEY` outside development. The endpoint returns 503 when the key isn't set.
+
 ## Tests, lint, audits
 
 ```bash
-cd client && npm test        # 60 tests: Jest + React Testing Library + jest-axe
-cd server && npm test        # 17 tests: Jest + supertest (DB mocked)
+cd client && npm test        # 64 tests: Jest + React Testing Library + jest-axe
+cd server && npm test        # 38 tests: Jest + supertest (DB, Redis and fetch mocked)
 npm run lint                 # in client/ or server/ (client uses eslint-plugin-jsx-a11y strict)
 
 # Lighthouse + @axe-core/cli inside Docker, against the production build.
@@ -45,7 +56,7 @@ CI (`.github/workflows/ci.yml`) runs all of this on every pull request.
 
 - **Search:** keyword (title, street, city, ZIP), price range and property type. Results update as you type (350 ms debounce). Filters are mirrored in the URL, so searches can be bookmarked and shared and work with Back and Forward.
 - **Accessibility:** semantic landmarks and headings; a polite live region announces result counts; `<article>` cards with a stretched heading link and an independent favorite toggle (`aria-pressed`); explicit labels; described, programmatic errors; skip link; visible focus ring; 44 px targets; reflows at 320 px; respects reduced motion and forced colors.
-- **Resilience:** loading skeletons (no layout shift), empty state, offline banner with automatic retry, error alert with "Try again" (focus is managed), and stale requests are cancelled.
+- **Resilience:** loading skeletons (no layout shift), empty state, offline banner with automatic retry, "Service Temporarily Unavailable" alert with **Retry Connection** (focus is managed), 10 s request timeout, photo fallback for dead image links, and stale requests are cancelled. Verified by the chaos drills in `EVIDENCE.md`.
 - **Favorites:** saved in `localStorage`, falling back to memory when storage is blocked, and synced across tabs.
 
 ## API
@@ -55,19 +66,22 @@ CI (`.github/workflows/ci.yml`) runs all of this on every pull request.
 | `GET /health` | `200 {"status":"healthy","database":"connected"}`, or `503` |
 | `GET /api/properties` | Optional `q` (≤100 chars), `minPrice`, `maxPrice` (non-negative integers, min ≤ max), `propertyType` (`all`, `single-family`, `condo`, `townhouse`). Bad input returns `400`. Parameterized SQL; LIKE wildcards are escaped. Sorted by price. |
 | `GET /api/sponsors` | One sponsor, or `404` |
+| `POST /api/admin/trigger-sync` | Header `x-admin-api-key`. Queues an MLS sync job: `202 {jobId}`; `401` bad key; `503` disabled or Redis down |
 
 ## Layout
 
 ```
 real-estate-platform/
-├── docker-compose.yml            # dev: db, api, client (hot reload) + healthchecks
-├── docker-compose.prod.yml       # production: db, api, web (nginx)
+├── docker-compose.yml            # dev: db, redis, mock-reso, api, client (hot reload) + healthchecks
+├── docker-compose.prod.yml       # production: db, redis, mock-reso, api, web (nginx)
 ├── docker-compose.audit.yml      # Lighthouse + axe-core runner (Docker)
 ├── .github/workflows/ci.yml      # lint, test, build, integration, audits
 ├── EVIDENCE.md                   # results, screenshots, review and sign-off record
 ├── shared/types.ts               # API contract shared by client and server
+├── mock-reso/                    # stand-in RESO Web API (+ /status/<code> for failure drills)
 ├── server/
 │   ├── src/{index,app,db}.ts     # Express API
+│   ├── src/ingestion/            # RESO client, upsert, BullMQ syncWorker
 │   ├── tests/app.test.ts
 │   └── db/init.sql               # schema + seed
 ├── client/
@@ -82,7 +96,7 @@ real-estate-platform/
 │   ├── screen-reader-checklist.md
 │   └── reviews/                  # Day 18 ChatGPT + Gemini review prompts
 ├── scripts/                      # verify.sh, review-bundle.sh, contrast-check.js
-└── evidence/                     # week1/, week2-4/
+└── evidence/                     # week1/, week2-4/, drills/
 ```
 
 ## Day-to-day

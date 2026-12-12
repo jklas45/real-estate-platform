@@ -24,6 +24,29 @@ services:
     networks:
       - platform-net
 
+  redis:
+    image: redis:7-alpine
+    container_name: real_estate_redis
+    restart: always
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    networks:
+      - platform-net
+
+  mock-reso:
+    build:
+      context: ./mock-reso
+    container_name: real_estate_mock_reso
+    restart: unless-stopped
+    networks:
+      - platform-net
+
   api:
     build:
       context: ./server
@@ -33,9 +56,14 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      redis:
+        condition: service_healthy
     environment:
       PORT: ${PORT}
       DATABASE_URL: ${DATABASE_URL}
+      REDIS_URL: ${REDIS_URL}
+      RESO_API_BASE_URL: ${RESO_API_BASE_URL}
+      ADMIN_API_KEY: ${ADMIN_API_KEY}
     ports:
       - "${PORT}:${PORT}"
     volumes:
@@ -81,6 +109,8 @@ services:
 
 volumes:
   pgdata:
+    driver: local
+  redisdata:
     driver: local
 
 networks:

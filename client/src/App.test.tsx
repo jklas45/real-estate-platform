@@ -2,6 +2,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { axe } from 'jest-axe';
 import App, { DEBOUNCE_MS } from './App';
+import { REQUEST_TIMEOUT_MS } from './api';
 import { properties, sponsor } from './test/fixtures';
 
 type Handler = (url: URL) => Promise<Response> | Response;
@@ -152,15 +153,39 @@ describe('App integration', () => {
       url.pathname.endsWith('/sponsors') ? json(sponsor) : Promise.reject(new TypeError('Failed to fetch'));
     render(<App />);
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('Couldn’t load properties.');
+    expect(within(alert).getByRole('heading', { name: 'Service Temporarily Unavailable' })).toBeInTheDocument();
+    expect(alert).toHaveTextContent('Our database may be temporarily offline.');
     expect(alert).toHaveTextContent('Could not reach the server');
+    // Header and search filters stay intact during an outage.
+    expect(screen.getByRole('search', { name: 'Search properties' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Homes for sale' })).toBeInTheDocument();
 
     handler = api;
-    await user.click(within(alert).getByRole('button', { name: 'Try again' }));
+    await user.click(within(alert).getByRole('button', { name: 'Retry Connection' }));
     await screen.findByText('Showing all 3 properties.');
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     // Focus is not lost to <body> when the alert and its button disappear.
     expect(screen.getByRole('heading', { name: 'Results' })).toHaveFocus();
+  });
+
+  it('times out instead of hanging on a spinner when the API never answers', async () => {
+    jest.useFakeTimers();
+    handler = (url) =>
+      url.pathname.endsWith('/sponsors') ? json(sponsor) : (new Promise<Response>(() => {}) as Promise<Response>);
+    // The pending fetch must reject when its signal aborts, like a real browser.
+    fetchMock.mockImplementationOnce((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith('/sponsors')) return Promise.resolve(json(sponsor));
+      return new Promise<Response>((_, reject) =>
+        init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError'))),
+      );
+    });
+    render(<App />);
+    await act(async () => jest.advanceTimersByTime(DEBOUNCE_MS));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    await act(async () => jest.advanceTimersByTime(REQUEST_TIMEOUT_MS));
+    expect(await screen.findByRole('alert')).toHaveTextContent('The server took too long to respond.');
+    jest.useRealTimers();
   });
 
   it('reports server errors (HTTP 500)', async () => {

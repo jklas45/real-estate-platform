@@ -41,10 +41,12 @@ export function SponsorBanner({ sponsor }: SponsorBannerProps) {
         href={sponsor.targetUrl}
         target="_blank"
         rel="sponsored noopener noreferrer"
+        // Starts with the visible text (WCAG 2.5.3) and adds context; set explicitly so
+        // browsers don't insert stray spaces between visible and visually hidden text.
+        aria-label={`${sponsor.ctaText}, ${sponsor.businessName} (opens in a new tab)`}
         className="btn mt-3 border-2 border-sponsor-border bg-white font-semibold text-sponsor-text underline-offset-2 hover:underline"
       >
         {sponsor.ctaText}
-        <span className="sr-only">, {sponsor.businessName} (opens in a new tab)</span>
         <svg aria-hidden="true" focusable="false" viewBox="0 0 20 20" className="h-4 w-4 fill-current">
           <path d="M11 3h6v6h-2V6.4l-6.3 6.3-1.4-1.4L13.6 5H11V3zM5 5h4v2H6v7h7v-3h2v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" />
         </svg>

@@ -1,4 +1,5 @@
 // server/src/app.ts
+import { createHash, timingSafeEqual } from 'node:crypto';
 import express, { Request, Response } from 'express';
 import cors from 'cors';
 import { pool } from './db';
@@ -162,6 +163,33 @@ app.get('/api/sponsors', async (_req: Request, res: Response) => {
   } catch (err) {
     console.error('GET /api/sponsors failed:', (err as Error).message);
     return res.status(500).json({ error: 'Failed to load sponsor' });
+  }
+});
+
+/** Constant-time comparison of the admin key (hashing first equalizes lengths). */
+const adminKeyMatches = (given: unknown): boolean => {
+  const expected = process.env.ADMIN_API_KEY;
+  if (!expected || typeof given !== 'string') return false;
+  const h = (v: string) => createHash('sha256').update(v).digest();
+  return timingSafeEqual(h(given), h(expected));
+};
+
+// POST /api/admin/trigger-sync: queue an MLS sync job. Requires the x-admin-api-key header.
+app.post('/api/admin/trigger-sync', async (req: Request, res: Response) => {
+  if (!process.env.ADMIN_API_KEY) {
+    return res.status(503).json({ error: 'Admin API is disabled (ADMIN_API_KEY not set)' });
+  }
+  if (!adminKeyMatches(req.get('x-admin-api-key'))) {
+    return res.status(401).json({ error: 'Invalid or missing admin API key' });
+  }
+  try {
+    // Loaded on demand so the API (and its tests) never need Redis unless syncing.
+    const { syncQueue, JOB_NAME } = await import('./ingestion/syncWorker');
+    const job = await syncQueue.add(JOB_NAME, { requestedAt: new Date().toISOString() });
+    return res.status(202).json({ jobId: job.id, status: 'queued' });
+  } catch (err) {
+    console.error('trigger-sync failed:', (err as Error).message);
+    return res.status(503).json({ error: 'Sync queue unavailable' });
   }
 });
 

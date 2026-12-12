@@ -31,9 +31,7 @@ describe('SponsorBanner', () => {
   it('gives the CTA a name that starts with its visible text and explains the context', () => {
     render(<SponsorBanner sponsor={sponsor} />);
     const link = screen.getByRole('link');
-    expect(link).toHaveAccessibleName(
-      'Check Eligibility , Pacific Coast Mortgage (opens in a new tab)',
-    );
+    expect(link).toHaveAccessibleName('Check Eligibility, Pacific Coast Mortgage (opens in a new tab)');
     expect(link.textContent?.startsWith(sponsor.ctaText)).toBe(true);
   });
 

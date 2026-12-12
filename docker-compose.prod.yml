@@ -8,6 +8,7 @@ name: real-estate-platform-prod
 services:
   db:
     image: postgres:16-alpine
+    container_name: real_estate_postgres_prod
     restart: always
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
@@ -23,21 +24,54 @@ services:
       retries: 5
     networks: [backend]
 
+  redis:
+    image: redis:7-alpine
+    container_name: real_estate_redis_prod
+    restart: always
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redisdata_prod:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    networks: [backend]
+
+  # Stand-in for an MLS RESO Web API. Point RESO_API_BASE_URL at the real feed in production.
+  mock-reso:
+    build:
+      context: ./mock-reso
+    container_name: real_estate_mock_reso_prod
+    restart: unless-stopped
+    networks: [backend]
+
   api:
     build:
       context: .
       dockerfile: server/Dockerfile
+    container_name: real_estate_api_prod
     restart: unless-stopped
     depends_on:
       db:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     environment:
       NODE_ENV: production
       PORT: 5000
       DATABASE_URL: ${DATABASE_URL}
+      REDIS_URL: ${REDIS_URL}
+      RESO_API_BASE_URL: ${RESO_API_BASE_URL}
+      ADMIN_API_KEY: ${ADMIN_API_KEY}
+    # Published on the loopback interface only, for admin calls from this machine
+    # (e.g. POST /api/admin/trigger-sync). nginx refuses /api/admin/ from the public side.
+    ports:
+      - "127.0.0.1:5000:5000"
     networks: [backend, frontend]
 
   web:
+    container_name: real_estate_web_prod
     build:
       context: .
       dockerfile: client/Dockerfile
@@ -53,6 +87,7 @@ services:
 
 volumes:
   pgdata_prod:
+  redisdata_prod:
 
 networks:
   backend:
