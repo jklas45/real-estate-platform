@@ -1,0 +1,46 @@
+
+[18:06:20] $ # Before: listings in PostgreSQL
+4 listings; checksum 0025530d2638083ee784c9054a8566a3
+
+[18:06:20] $ sed -i 's|^RESO_API_BASE_URL=.*|RESO_API_BASE_URL=http://mock-reso:4000/status/500|' .env
+RESO_API_BASE_URL=http://mock-reso:4000/status/500
+
+[18:06:20] $ docker compose -f docker-compose.prod.yml up -d api
+ Container real_estate_redis_prod Healthy 
+ Container real_estate_postgres_prod Healthy 
+ Container real_estate_api_prod Healthy 
+
+[18:06:31] $ curl -X POST http://localhost:5000/api/admin/trigger-sync -H "x-admin-api-key: <ADMIN_API_KEY>"
+{"jobId":"2","status":"queued"}
+
+[18:06:40] $ docker compose -f docker-compose.prod.yml logs api --since 2026-12-12T02:06:31Z   # retries
+[mls-sync] 2026-12-12T02:06:31.768Z job 2 attempt 1/3: fetching http://mock-reso:4000/status/500/Property
+[mls-sync] 2026-12-12T02:06:31.794Z job 2 attempt 1/3 failed: RESO API responded with HTTP 500. Retrying in 2s
+[mls-sync] 2026-12-12T02:06:33.871Z job 2 attempt 2/3: fetching http://mock-reso:4000/status/500/Property
+[mls-sync] 2026-12-12T02:06:33.874Z job 2 attempt 2/3 failed: RESO API responded with HTTP 500. Retrying in 4s
+[mls-sync] 2026-12-12T02:06:37.900Z job 2 attempt 3/3: fetching http://mock-reso:4000/status/500/Property
+[mls-sync] 2026-12-12T02:06:37.913Z job 2 attempt 3/3 failed: RESO API responded with HTTP 500. No retries left: moved to the failed queue (kept for inspection). Existing listings were not modified.
+
+[18:06:40] $ docker compose -f docker-compose.prod.yml logs mock-reso --since 2026-12-12T02:06:31Z   # upstream calls
+2026-12-12T02:06:31.780Z GET /status/500/Property?$top=200
+2026-12-12T02:06:33.872Z GET /status/500/Property?$top=200
+2026-12-12T02:06:37.906Z GET /status/500/Property?$top=200
+2026-12-12T02:06:37.921Z GET /health
+
+[18:06:40] $ # Failed queue in Redis (removeOnFail: false)
+failed jobs: 1
+$ redis-cli HMGET bull:mls-sync-queue:2 atm failedReason
+job 2: attemptsMade=3 failedReason="RESO API responded with HTTP 500"
+
+[18:06:41] $ # After: listings in PostgreSQL (unchanged?)
+4 listings; checksum 0025530d2638083ee784c9054a8566a3
+
+[18:06:41] $ curl -s http://localhost:8080/health   # API still up, no crash
+{"status":"healthy","database":"connected"}
+
+[18:06:41] $ # Cleanup: restore RESO_API_BASE_URL and recreate the API
+RESO_API_BASE_URL=http://mock-reso:4000/reso
+ Container real_estate_api_prod Healthy 
+{"jobId":"3","status":"queued"}
+[mls-sync] 2026-12-12T02:06:52.541Z job 3 attempt 1/3: fetching http://mock-reso:4000/reso/Property
+[mls-sync] 2026-12-12T02:06:52.575Z job 3 completed: 4 listings upserted, 0 skipped

@@ -1,0 +1,11 @@
+# terminal log
+[18:05:27] $ docker compose -f docker-compose.prod.yml stop db
+ Container real_estate_postgres_prod Stopping 
+ Container real_estate_postgres_prod Stopped
+
+[18:05:27] $ curl -s -w '  HTTP %{http_code}\n' http://localhost:8080/api/properties
+{"error":"Failed to load properties"}  HTTP 500
+
+[18:05:27] $ docker compose -f docker-compose.prod.yml start db
+ Container real_estate_postgres_prod Starting 
+ Container real_estate_postgres_prod Started

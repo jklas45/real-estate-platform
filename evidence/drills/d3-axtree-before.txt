@@ -1,0 +1,71 @@
+TASK 1 · Landmarks and page structure (NVDA: D / Insert+F7 landmarks, H headings)
+  landmark: banner
+  landmark: main
+  heading level 1: "Homes for sale"
+  landmark: Search properties, search
+  heading level 2: "Search properties"
+  landmark: Results, region
+  heading level 2: "Results"
+  heading level 3: "Downtown High-Rise Loft"
+  heading level 3: "Craftsman Family Residence"
+  heading level 3: "Silver Lake Townhome"
+  heading level 3: "Mid-Century Modern Villa"
+  landmark: Sponsored, complementary
+  heading level 2: "Pacific Coast Mortgage"
+  landmark: contentinfo
+
+TASK 2 · Filter form controls (Tab order)
+  "Keyword", searchbox — description: "City, street, ZIP code or title"
+  "Minimum price (USD)", textbox — description: "Prices are whole dollars, without commas. Results update as you type."
+  "Maximum price (USD)", textbox — description: "Prices are whole dollars, without commas. Results update as you type."
+  "Property type", combobox
+  "Clear filters", button
+  unlabeled form controls on page: 0
+
+TASK 3 · Sponsor (reading order inside the complementary landmark)
+  complementary: "Sponsored"
+  StaticText: "SPONSORED"
+  image: "Pacific Coast Mortgage geometric triangle corporate emblem"
+  heading: "Pacific Coast Mortgage"
+  StaticText: "Lock in 30-year fixed rates under 5.8% this week only."
+  link: "Check Eligibility , Pacific Coast Mortgage (opens in a new tab)"
+
+TASK 4 · First property card (NVDA browse mode, Down Arrow order)
+  article: "Downtown High-Rise Loft"
+    image: "Open-concept loft interior featuring exposed brick walls, concrete ceilings, and city views"
+    text: "$789,000"
+    heading level 3: "Downtown High-Rise Loft"
+    link: "Downtown High-Rise Loft"
+    text: "400 South Spring St #8B"
+    text: ", "
+    text: "Los Angeles"
+    text: ", "
+    text: "CA"
+    text: " "
+    text: "90013"
+    DescriptionList: ""
+    term: "Bedrooms"
+    text: "Bedrooms"
+    definition: ""
+    text: "1 bed"
+    term: "Bathrooms"
+    text: "Bathrooms"
+    definition: ""
+    text: "1 bath"
+    term: "Interior size"
+    text: "Interior size"
+    definition: ""
+    text: "950"
+    text: " sq ft"
+    term: "Property type"
+    text: "Property type"
+    definition: ""
+    text: "Condo"
+    button, toggle button, not pressed: "Save Downtown High-Rise Loft to favorites"
+    text: "Save "
+    text: "Downtown High-Rise Loft"
+    text: " to favorites"
+
+TASK 5 · Favorite toggle: before and after Space
+  before: "Save Downtown High-Rise Loft to favorites", button, pressed=false
+  after Space: "Save Downtown High-Rise Loft to favorites", button, pressed=true

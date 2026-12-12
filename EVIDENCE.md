@@ -4,6 +4,7 @@ Evidence for each milestone in the 4-week plan. Everything below was run on **20
 
 - Week 1: [`evidence/week1/`](evidence/week1/README.md)
 - Weeks 2–4: [`evidence/week2-4/`](evidence/week2-4/) (screenshots, logs, Lighthouse HTML reports in `lighthouse/`, axe JSON in `axe/`)
+- Chaos & resilience drills: [`evidence/drills/`](evidence/drills/) (see the last section)
 
 > **Test-environment notes** (these affect the evidence, not the code)
 > 1. The build sandbox intercepts HTTPS, so Docker images were built with temporary overrides that add its certificate. They live outside the repo, and each one only adds that certificate on top of the repo's own Dockerfiles. On a normal machine, the commands in the README work as they are.
@@ -16,12 +17,12 @@ Evidence for each milestone in the 4-week plan. Everything below was run on **20
 
 | Check | Result |
 |---|---|
-| Client tests (Jest + React Testing Library + jest-axe) | **60/60 pass**; 99.5% line coverage |
-| Server tests (Jest + supertest) | **17/17 pass**; 97% line coverage |
+| Client tests (Jest + React Testing Library + jest-axe) | **60/60 pass** at Week 4 sign-off; **64/64** after the resilience drills; 99.5% line coverage |
+| Server tests (Jest + supertest) | **17/17 pass** at Week 4; **38/38** after adding the MLS sync; 97% line coverage |
 | ESLint (`jsx-a11y` strict, `react-hooks`, `typescript-eslint`) + `tsc --strict` | **0 problems** |
 | Lighthouse, production build, 3 states × mobile/desktop | Accessibility **100** ×6 · Performance **99–100** · SEO **100** · Best practices 96 (see note 2) |
 | axe-core, WCAG 2.1 A/AA + best practices, 8 UI states | **0 violations, 0 incomplete** |
-| Dev stack `scripts/verify.sh` | **10/10 checks pass** |
+| Dev stack `scripts/verify.sh` | **10/10 checks pass** (now **13/13**, adding Redis and the MLS sync path) |
 | Production stack (multi-stage images, nginx) | All services healthy; non-root API; no dev deps; security headers; web image 74 MB |
 
 ## 2. Week 2: Design system and accessible components
@@ -101,3 +102,110 @@ Verified here: the workflow parses as valid YAML, and the server and client jobs
 `w4-prod-stack.png`: all services healthy; only nginx published (8080); `/health` and `/api` proxied same-origin; SPA deep links return 200; CSP, X-Frame-Options, nosniff and Referrer-Policy headers; API runs as `node` with `NODE_ENV=production` and no dev packages; images 74 MB (web) and 201 MB (api).
 
 **Sign-off** (complete after §5–§7): ☐ AI review findings resolved ☐ Screen-reader checklist passed ☑ CI green on GitHub ☐ Signed: __________ Date: ______
+
+## Chaos & Resilience Drill Log
+
+Run on 2026-12-11 (PST) against the **production stack** (`docker-compose.prod.yml`). Files are in [`evidence/drills/`](evidence/drills/). Each terminal screenshot was rendered from the `.txt` file with the same name.
+
+**Adapted to this repo:**
+- **Containers and credentials:** container names match the drill (`real_estate_postgres_prod` and so on), but the database user and name come from `.env` (`postgres` / `real_estate_db`).
+- **Ports:** the site is on **8080** (not 80). The admin API is on `127.0.0.1:5000` only; nginx returns 404 for `/api/admin/` publicly.
+- **500 endpoint:** `RESO_API_BASE_URL` points at the bundled mock RESO API. Drill 2 uses its `/status/500` route instead of the external `https://httpstat.us/500`, which is blocked in the test sandbox and has been unreliable.
+- **Photos:** the sandbox blocks `images.unsplash.com`, so the browser screenshots show labeled stand-ins for the working photos. The dead-image test uses a genuinely unreachable domain (`broken-domain.invalid`).
+- **Screen reader:** NVDA can't run in the sandbox. Drill 3 was checked against Chrome's accessibility tree, the data NVDA reads through IA2/UIA. **The blindfolded NVDA run itself is still to do (Johnny).**
+
+### Part 1: Safety nets added
+
+| Safety net | Where | Verified by |
+|---|---|---|
+| Photo fallback: `onError` swaps in an inline "Property Photo Unavailable" SVG, once (no error loop), same 3:2 size, alt text kept | `client/src/components/PropertyCard.tsx` | 2 unit tests + Drill 2 Step 1 |
+| Outage alert: `role="alert"` with "Service Temporarily Unavailable" + **Retry Connection**, inside `<main>`; focus moves to Results after retry | `client/src/App.tsx` | Unit tests + Drill 1 |
+| No endless spinner: every API request times out after 10 s and shows the alert | `client/src/api.ts` | Unit test (fake timers) |
+| MLS sync: BullMQ queue `mls-sync-queue` with `attempts: 3`, `backoff: exponential 2000 ms`, `removeOnComplete: 50`, `removeOnFail: false` | `server/src/ingestion/syncWorker.ts` | Unit test asserts the exact options + Drill 2 Step 2 |
+| Sync never deletes: fetch and validate first, then upsert in one transaction (rollback on error) | `server/src/ingestion/{reso,upsert}.ts` | 15 unit tests (`ingestion.test.ts`, `syncWorker.test.ts`) |
+| Admin trigger `POST /api/admin/trigger-sync`: `x-admin-api-key`, constant-time compare, 503 if unset, not routed by nginx | `server/src/app.ts`, `client/nginx.conf` | 6 unit tests + `verify.sh` |
+
+Tests after Part 1: client **64**, server **38**, all passing; lint clean.
+
+### Drill 1: Database disconnect: **PASS**
+
+`d1-01-before.png` → `d1-02-db-down-alert.png` → `d1-03-retry-focused.png` → `d1-04-recovered.png` · log: `d1-terminal.png`
+
+| Criterion | Result |
+|---|---|
+| `docker compose -f docker-compose.prod.yml stop db`, then reload | Alert appeared in **0.1 s** (API answers 500 immediately; no hang) |
+| Header and search filters intact | ✔ |
+| Red `role="alert"` "Service Temporarily Unavailable" + keyboard-focusable **Retry Connection** | ✔ (reached in 8 Tabs) |
+| No white screen / unhandled React error | ✔ 0 uncaught errors (console shows only the browser's network log of the two 500 responses) |
+| `start db`, wait 5 s, Tab to Retry Connection, Enter (no refresh) | Alert gone, **4 cards** back, same page (no reload); focus moved to the Results heading |
+
+### Drill 2 Step 1: Dead image URL: **PASS**
+
+`d2-01-dead-image-fallback.png`, `d2-02-fallback-card.png` · log: `d2a-terminal.png`
+
+| Criterion | Result |
+|---|---|
+| `prop-101` shows the gray "Property Photo Unavailable" box | ✔ |
+| Card keeps its height; grid stays aligned | ✔ image 289×193 px and card 407 px, identical to the neighboring cards |
+| Alt text intact | ✔ "Front view of single-story mid-century home…" |
+| URL restored afterward | ✔ (`SELECT` in log) |
+
+Note: the project's photos are 3:2 (800×533), not the 16:9 in the drill text. The fallback uses the same 3:2 size, which is what keeps the grid aligned.
+
+### Drill 2 Step 2: RESO API HTTP 500: **PASS**
+
+Log: `d2b-terminal.png`
+
+```
+job 2 attempt 1/3 failed: RESO API responded with HTTP 500. Retrying in 2s
+job 2 attempt 2/3 failed: RESO API responded with HTTP 500. Retrying in 4s
+job 2 attempt 3/3 failed: RESO API responded with HTTP 500. No retries left: moved to the failed queue
+```
+
+| Criterion | Result |
+|---|---|
+| Fails, waits 2 s, retries, fails, waits 4 s, fails, moves to the failed queue | ✔ timestamps 31.794 → 33.871 (2.08 s) → 37.900 (4.03 s); mock shows exactly 3 upstream calls |
+| Kept in Redis for inspection | ✔ `ZCARD …:failed` = 1; `attemptsMade=3`, `failedReason="RESO API responded with HTTP 500"` |
+| Existing listings untouched | ✔ same count (4) and same md5 checksum before and after |
+| Node server didn't crash | ✔ `/health` healthy during and after |
+| Cleanup: real URL restored, next sync succeeds | ✔ job 3 completed: 4 listings upserted |
+
+Note: with `attempts: 3`, BullMQ makes 3 attempts in total (2 retries), so the delays are 2 s and 4 s. The drill text's "then 8s" would need a 4th attempt. The comment in `syncWorker.ts` says this.
+
+### Drill 3: Screen-reader defense
+
+**Assumption:** the doc's example phrases use different labels from this app ("Featured Real Estate", "Min Price, pop up button", a submit button). Each task was checked for the same intent against this app's real labels.
+
+**Accessibility-tree check (Chrome DevTools Protocol): before → after fixes.** Logs: `d3-axtree-before.png`, `d3-axtree-after.png`, `d3-axe-after-fixes.png`
+
+| Task | What the tree exposes (after fixes) | Result |
+|---|---|---|
+| 1. Landmarks | "Homes for sale, heading level 1"; "Search properties, search"; "Sponsored, complementary"; plus banner, main, Results region, contentinfo | ✔ |
+| 2. Filter form | "Keyword, searchbox" (+ hint), "Minimum price (USD), textbox", "Maximum price (USD), textbox", "Property type, combobox", "Clear filters, button"; **0 unlabeled controls**. (No submit button: results update as you type.) | ✔ |
+| 3. Sponsor | "Sponsored" landmark, then visible "Sponsored" text **before** the headline; link "Check Eligibility, Pacific Coast Mortgage (opens in a new tab)" | ✔ after fix 3 |
+| 4. Card facts | image alt → "$789,000" → "Downtown High-Rise Loft, heading level 3, link" → "400 South Spring St #8B, Los Angeles, CA 90013" → list "Property details" (4 items: "1 bed", "1 bath", "950 square feet", "Condo") | ✔ after fixes 1–2, 4 |
+| 5. Favorite toggle | "Save Downtown High-Rise Loft to favorites, toggle button, not pressed" → Space → "pressed" | ✔ |
+
+**Issues found and fixed (the drill says to fix anything confusing before deployment):**
+
+| # | Issue | Fix |
+|---|---|---|
+| 1 | Specs read twice: "Bedrooms, 1 bed, Bathrooms, 1 bath, Interior size, 950 sq ft…" (hidden `<dt>` labels repeated the values) | Replaced the `<dl>` with a labeled list of self-describing items |
+| 2 | "sq ft" read as letters by some screen readers | Visible "sq ft" is `aria-hidden`; screen readers hear "square feet" |
+| 3 | Sponsor link name had a stray space: "Check Eligibility , Pacific…" | Explicit `aria-label` that still starts with the visible text (WCAG 2.5.3) |
+| 4 | Address split into 7 text fragments (could make screen readers stop on each piece) | Rendered as one string |
+| 5 | Lists styled `list-style: none` lose their list role in Safari/VoiceOver | `role="list"` on the specs and results lists |
+
+Regression check after the fixes: axe-core **0 violations / 0 incomplete** in 8 states; Lighthouse accessibility **100** in all 6 runs; 64 client tests pass.
+
+**Blindfolded NVDA run (to do: Johnny).** Screen dimmed or covered; one person on the keyboard, one recording. NVDA keys: Tab/Shift+Tab, Down Arrow, H (headings), D (landmarks), Insert+F7 (elements list). Start the stack with `docker compose -f docker-compose.prod.yml up -d` and open http://localhost:8080.
+
+| Task | What you should hear (this app) | NVDA + browser | Pass / Fail | Notes |
+|---|---|---|---|---|
+| 1. Landmarks | "Homes for sale, heading level 1" · "Search properties, search landmark" · "Sponsored, complementary landmark" | | | |
+| 2. Filter form | "Minimum price (USD), edit" · "Property type, combo box" (never "unlabeled") | | | |
+| 3. Sponsor | "Sponsored" before "Pacific Coast Mortgage, heading level 2" · "Check Eligibility, Pacific Coast Mortgage (opens in a new tab), link" | | | |
+| 4. Card facts | price · title "heading level 3" · full address · "list with 4 items: 3 beds, 2 baths, 2,100 square feet, Single-family home" | | | |
+| 5. Favorite | "Save Mid-Century Modern Villa to favorites, toggle button, not pressed" → Space → "pressed" | | | |
+
+Recorded by: __________ Date: ______

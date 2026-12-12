@@ -1,0 +1,15 @@
+$ ./scripts/verify.sh
+PASS  db: pg_isready inside container
+PASS  db: seed rows present
+PASS  host -> api: GET /health is healthy
+PASS  host -> api: GET /api/properties returns seed data
+PASS  host -> api: GET /api/properties?propertyType=condo filters
+PASS  host -> api: invalid minPrice is rejected with 400
+PASS  host -> api: GET /api/sponsors
+PASS  api -> db over platform-net (service name 'db')
+PASS  client -> api over platform-net (service name 'api')
+PASS  host -> client: Vite dev server serves index.html
+PASS  redis: responds to PING
+PASS  api: POST /api/admin/trigger-sync without a key is rejected (401)
+PASS  api -> redis -> mock RESO -> db: MLS sync job adds listing prop-104
+All checks passed.

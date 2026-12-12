@@ -1,0 +1,12 @@
+# terminal log
+[18:05:58] $ docker exec real_estate_postgres_prod psql -U postgres -d real_estate_db -c "UPDATE properties SET image_url = 'https://broken-domain.invalid/missing-house.jpg' WHERE id = 'prop-101';"
+UPDATE 1
+
+[18:06:00] $ docker exec real_estate_postgres_prod psql -U postgres -d real_estate_db -c "UPDATE properties SET image_url = 'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?auto=format&fit=crop&w=800&q=80' WHERE id = 'prop-101';"
+UPDATE 1
+
+[18:06:00] $ docker exec real_estate_postgres_prod psql -U postgres -d real_estate_db -c "SELECT id, left(image_url, 60) AS image_url FROM properties WHERE id = 'prop-101';"
+    id    |                          image_url                           
+----------+--------------------------------------------------------------
+ prop-101 | https://images.unsplash.com/photo-1600596542815-ffad4c1539a9
+(1 row)
