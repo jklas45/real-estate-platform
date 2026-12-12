@@ -64,6 +64,7 @@ services:
       DATABASE_URL: ${DATABASE_URL}
       REDIS_URL: ${REDIS_URL}
       RESO_API_BASE_URL: ${RESO_API_BASE_URL}
+      SYNC_INTERVAL_MINUTES: ${SYNC_INTERVAL_MINUTES:-15}
       ADMIN_API_KEY: ${ADMIN_API_KEY}
       # Browsers load the app from nginx (same origin), so this is the only origin CORS allows.
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:8080}

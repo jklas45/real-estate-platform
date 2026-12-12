@@ -1,9 +1,14 @@
 // runSync must not touch the database when the RESO API fails.
 const connect = jest.fn();
 jest.mock('../src/db', () => ({ pool: { connect: (...a: unknown[]) => connect(...a) } }));
-jest.mock('bullmq', () => ({ Queue: jest.fn(() => ({ close: jest.fn() })), Worker: jest.fn() }));
+const upsertJobScheduler = jest.fn(async () => ({}));
+const removeJobScheduler = jest.fn(async () => true);
+jest.mock('bullmq', () => ({
+  Queue: jest.fn(() => ({ close: jest.fn(), upsertJobScheduler: (...a: unknown[]) => upsertJobScheduler(...(a as [])), removeJobScheduler: (...a: unknown[]) => removeJobScheduler(...(a as [])) })),
+  Worker: jest.fn(),
+}));
 
-import { runSync, syncQueue } from '../src/ingestion/syncWorker';
+import { runSync, scheduleRecurringSync, syncQueue } from '../src/ingestion/syncWorker';
 import { Queue } from 'bullmq';
 
 beforeEach(() => {
@@ -28,4 +33,34 @@ it('throws on a RESO 500 without opening a database connection', async () => {
   jest.spyOn(global, 'fetch').mockResolvedValue(new Response('{}', { status: 500 }));
   await expect(runSync()).rejects.toThrow('HTTP 500');
   expect(connect).not.toHaveBeenCalled();
+});
+
+describe('recurring sync schedule', () => {
+  afterEach(() => {
+    delete process.env.SYNC_INTERVAL_MINUTES;
+    upsertJobScheduler.mockClear();
+    removeJobScheduler.mockClear();
+  });
+
+  it('schedules a sync every 15 minutes by default', async () => {
+    await expect(scheduleRecurringSync()).resolves.toBe(15);
+    expect(upsertJobScheduler).toHaveBeenCalledWith(
+      'mls-sync-schedule',
+      { every: 900000 },
+      { name: 'mls-sync', data: { trigger: 'schedule' } },
+    );
+  });
+
+  it('honors SYNC_INTERVAL_MINUTES', async () => {
+    process.env.SYNC_INTERVAL_MINUTES = '60';
+    await scheduleRecurringSync();
+    expect(upsertJobScheduler).toHaveBeenCalledWith('mls-sync-schedule', { every: 3600000 }, expect.anything());
+  });
+
+  it('removes the schedule when set to 0', async () => {
+    process.env.SYNC_INTERVAL_MINUTES = '0';
+    await expect(scheduleRecurringSync()).resolves.toBe(0);
+    expect(removeJobScheduler).toHaveBeenCalledWith('mls-sync-schedule');
+    expect(upsertJobScheduler).not.toHaveBeenCalled();
+  });
 });

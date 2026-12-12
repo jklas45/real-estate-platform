@@ -50,6 +50,32 @@ export async function runSync(job?: Pick<Job, 'id' | 'attemptsMade' | 'opts'>): 
   return { received: records.length, upserted, skipped: records.length - rows.length };
 }
 
+export const SCHEDULER_ID = 'mls-sync-schedule';
+
+/** Minutes between automatic syncs (default 15). 0 or a negative value disables the schedule. */
+export const syncIntervalMinutes = (): number => {
+  const raw = process.env.SYNC_INTERVAL_MINUTES;
+  const n = raw === undefined || raw === '' ? 15 : Number(raw);
+  return Number.isFinite(n) ? n : 15;
+};
+
+/** Creates or updates the repeating sync (idempotent across restarts), or removes it when disabled. */
+export async function scheduleRecurringSync(): Promise<number> {
+  const minutes = syncIntervalMinutes();
+  if (minutes <= 0) {
+    await syncQueue.removeJobScheduler(SCHEDULER_ID);
+    log('recurring sync disabled (SYNC_INTERVAL_MINUTES <= 0)');
+    return 0;
+  }
+  await syncQueue.upsertJobScheduler(
+    SCHEDULER_ID,
+    { every: minutes * 60_000 },
+    { name: JOB_NAME, data: { trigger: 'schedule' } },
+  );
+  log(`recurring sync scheduled every ${minutes} min`);
+  return minutes;
+}
+
 let worker: Worker | null = null;
 
 export function startSyncWorker(): Worker {
@@ -73,6 +99,7 @@ export function startSyncWorker(): Worker {
   });
   worker.on('error', (err) => log(`worker error: ${err.message}`));
   log(`worker started (queue "${QUEUE_NAME}", Redis ${connection.host}:${connection.port})`);
+  scheduleRecurringSync().catch((err: Error) => log(`could not schedule recurring sync: ${err.message}`));
   return worker;
 }
 

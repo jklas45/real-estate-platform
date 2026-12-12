@@ -63,6 +63,7 @@ services:
       DATABASE_URL: ${DATABASE_URL}
       REDIS_URL: ${REDIS_URL}
       RESO_API_BASE_URL: ${RESO_API_BASE_URL}
+      SYNC_INTERVAL_MINUTES: ${SYNC_INTERVAL_MINUTES:-15}
       ADMIN_API_KEY: ${ADMIN_API_KEY}
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
       # Typing in the search box with hot reload adds up fast; production keeps the default 100.

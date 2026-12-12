@@ -9,3 +9,6 @@ pgdata/
 npm-debug.log*
 .DS_Store
 audit/reports/
+playwright-report/
+test-results/
+backups/
