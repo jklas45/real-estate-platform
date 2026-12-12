@@ -10,10 +10,14 @@ services:
     depends_on:
       web:
         condition: service_healthy
+    # Share the web container's network namespace and test http://localhost.
+    # Browsers (and Lighthouse) treat localhost as a secure origin; auditing
+    # http://web instead fails is-on-https / redirects-http, which belong to the
+    # deployment's TLS layer (load balancer or host), not to this app.
+    network_mode: "service:web"
     environment:
-      BASE_URL: http://web
+      BASE_URL: http://localhost
     shm_size: 1gb
     volumes:
       - ./audit/reports:/audit/reports
-    networks: [frontend]
     profiles: [audit]

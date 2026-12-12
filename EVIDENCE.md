@@ -60,6 +60,8 @@ Results: `w4-lighthouse.png`, `w4-axe-core.png`. Full reports: `evidence/week2-4
 | 4 | Self-review while writing the Gemini prompt | "Try again" removed its own button, dropping keyboard focus to `<body>` | Focus moves to the Results heading (`tabindex="-1"`) | Test added; `w3-06-focus-after-retry.png` |
 | 5 | Audit run | `run-audits.sh` failed with a relative `REPORT_DIR` | Resolve the full path before reading results | Script passes with relative paths |
 | 6 | Production build | The prod and dev compose files shared a project name and would interfere | `name: real-estate-platform-prod` | Both stacks run side by side |
+| 7 | First CI run on GitHub | `@axe-core/cli` tested only 1 page: the three URLs were passed as one comma-joined string | One argument per URL | CI: "Testing complete of 3 pages", 0 violations each |
+| 8 | First CI run on GitHub | Best practices 79: `is-on-https` and `redirects-http`, because the audit reached nginx as `http://web` | Audit container shares web's network and tests `http://localhost` (a secure origin). **Deployment note:** serve production over HTTPS and redirect HTTP→HTTPS at the TLS layer (load balancer or host) | See CI run |
 
 No contrast, heading-order or target-size flags were raised. Those were designed in from Week 2 (see `docs/design-tokens.md`).
 
