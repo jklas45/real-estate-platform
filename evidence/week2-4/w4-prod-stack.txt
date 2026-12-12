@@ -1,0 +1,25 @@
+$ docker compose -f docker-compose.prod.yml ps --format 'table {{.Service}}\t{{.Status}}\t{{.Ports}}'; echo; echo '# Only nginx is published; db and api are internal'; curl -s http://localhost:8080/health; echo; curl -s -o /dev/null -w 'GET /properties/prop-101 (SPA deep link) -> %{http_code}\n' http://localhost:8080/properties/prop-101; curl -s -o /dev/null -w 'GET /robots.txt -> %{http_code} %{content_type}\n' http://localhost:8080/robots.txt; echo; echo '# Security headers'; curl -sI http://localhost:8080/ | grep -iE 'content-security|x-frame|x-content|referrer'; echo; echo '# API container: runs as non-root, no dev dependencies'; docker compose -f docker-compose.prod.yml exec -T api sh -c 'echo user=$(whoami); echo NODE_ENV=$NODE_ENV; ls node_modules | grep -cE "^(typescript|tsx|jest|eslint)$" | sed "s/^/dev packages present: /"'; echo; docker images --format 'table {{.Repository}}\t{{.Size}}' | grep -E 'REPOSITORY|prod'
+SERVICE   STATUS                        PORTS
+api       Up 5 minutes (healthy)        5000/tcp
+db        Up 5 minutes (healthy)        5432/tcp
+web       Up About a minute (healthy)   0.0.0.0:8080->80/tcp
+
+# Only nginx is published; db and api are internal
+{"status":"healthy","database":"connected"}
+GET /properties/prop-101 (SPA deep link) -> 200
+GET /robots.txt -> 200 text/plain
+
+# Security headers
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+Referrer-Policy: strict-origin-when-cross-origin
+Content-Security-Policy: default-src 'self'; img-src 'self' https://images.unsplash.com data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'
+
+# API container: runs as non-root, no dev dependencies
+user=node
+NODE_ENV=production
+dev packages present: 0
+
+REPOSITORY                      SIZE
+real-estate-platform-prod-web   73.9MB
+real-estate-platform-prod-api   201MB

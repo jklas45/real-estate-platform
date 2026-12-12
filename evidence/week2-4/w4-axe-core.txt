@@ -1,0 +1,9 @@
+$ python3 axe_run.py   # axe-core 4.14.1 · tags wcag2a, wcag2aa, wcag21a, wcag21aa, best-practice · production build
+home                 passes= 47 violations=[] incomplete=[]
+favorite-pressed     passes= 47 violations=[] incomplete=[]
+saved-only           passes= 47 violations=[] incomplete=[]
+empty-state          passes= 43 violations=[] incomplete=[]
+validation-error     passes= 43 violations=[] incomplete=[]
+server-error         passes= 43 violations=[] incomplete=[]
+mobile-375           passes= 47 violations=[] incomplete=[]
+skip-link-focused    passes= 46 violations=[] incomplete=[]

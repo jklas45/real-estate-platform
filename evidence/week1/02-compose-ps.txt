@@ -1,0 +1,5 @@
+$ docker compose ps
+NAME                   IMAGE                         COMMAND                  SERVICE   CREATED          STATUS                    PORTS
+real_estate_api        real-estate-platform-api      "docker-entrypoint.s…"   api       54 seconds ago   Up 46 seconds (healthy)   0.0.0.0:5000->5000/tcp
+real_estate_client     real-estate-platform-client   "docker-entrypoint.s…"   client    53 seconds ago   Up 41 seconds (healthy)   0.0.0.0:3000->3000/tcp
+real_estate_postgres   postgres:16-alpine            "docker-entrypoint.s…"   db        54 seconds ago   Up 52 seconds (healthy)   0.0.0.0:5432->5432/tcp

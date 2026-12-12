@@ -1,0 +1,8 @@
+node_modules/
+dist/
+build/
+.env
+pgdata/
+npm-debug.log*
+.DS_Store
+audit/reports/

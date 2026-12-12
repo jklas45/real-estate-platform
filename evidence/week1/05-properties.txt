@@ -1,0 +1,22 @@
+$ curl -s http://localhost:5000/api/properties | grep -o 'Mid-Century Modern Villa'; echo; curl -s 'http://localhost:5000/api/properties?propertyType=condo' | python3 -m json.tool
+Mid-Century Modern Villa
+
+[
+    {
+        "id": "prop-102",
+        "title": "Downtown High-Rise Loft",
+        "price": 789000,
+        "bedrooms": 1,
+        "bathrooms": 1,
+        "squareFeet": 950,
+        "imageUrl": "https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?auto=format&fit=crop&w=800&q=80",
+        "imageAlt": "Open-concept loft interior featuring exposed brick walls, concrete ceilings, and city views",
+        "propertyType": "condo",
+        "address": {
+            "street": "400 South Spring St #8B",
+            "city": "Los Angeles",
+            "state": "CA",
+            "zipCode": "90013"
+        }
+    }
+]

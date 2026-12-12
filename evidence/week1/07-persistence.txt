@@ -1,0 +1,22 @@
+$ docker compose exec -T db psql -U postgres -d real_estate_db -c "INSERT INTO properties (id,title,street,city,state,zip_code,price,bedrooms,bathrooms,square_feet,image_url,image_alt,property_type) VALUES ('prop-999','Persistence Test','1 Test St','Los Angeles','CA','90001',500000,2,1,800,'x','x','townhouse')"; docker compose down; docker compose up -d --wait 2>&1 | tail -3; echo; echo '# Row count after down + up (expect 4):'; docker compose exec -T db psql -U postgres -d real_estate_db -tAc 'SELECT COUNT(*) FROM properties'
+INSERT 0 1
+ Container real_estate_client Stopping 
+ Container real_estate_client Stopped 
+ Container real_estate_client Removing 
+ Container real_estate_client Removed 
+ Container real_estate_api Stopping 
+ Container real_estate_api Stopped 
+ Container real_estate_api Removing 
+ Container real_estate_api Removed 
+ Container real_estate_postgres Stopping 
+ Container real_estate_postgres Stopped 
+ Container real_estate_postgres Removing 
+ Container real_estate_postgres Removed 
+ Network real-estate-platform_platform-net Removing 
+ Network real-estate-platform_platform-net Removed 
+ Container real_estate_postgres Healthy 
+ Container real_estate_api Healthy 
+ Container real_estate_client Healthy 
+
+# Row count after down + up (expect 4):
+4

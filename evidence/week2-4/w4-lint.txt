@@ -1,0 +1,5 @@
+$ cd client && npx eslint . && echo 'client: eslint (typescript-eslint + jsx-a11y strict + react-hooks): 0 problems'; cd ../server && npx eslint . && echo 'server: eslint (typescript-eslint): 0 problems'; cd ../client && npx tsc --noEmit && echo 'client: tsc strict: 0 errors'; cd ../server && npx tsc --noEmit && echo 'server: tsc strict: 0 errors'
+client: eslint (typescript-eslint + jsx-a11y strict + react-hooks): 0 problems
+server: eslint (typescript-eslint): 0 problems
+client: tsc strict: 0 errors
+server: tsc strict: 0 errors

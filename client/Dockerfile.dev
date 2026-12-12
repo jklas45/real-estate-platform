@@ -1,0 +1,8 @@
+FROM node:20-alpine
+WORKDIR /app
+COPY package*.json ./
+# Guard: npm can exit 0 after a failed install (e.g. behind a TLS-inspecting proxy)
+RUN npm install && test -d node_modules/.bin
+COPY . .
+EXPOSE 3000
+CMD ["npm", "run", "dev"]

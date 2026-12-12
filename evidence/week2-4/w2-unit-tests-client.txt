@@ -1,0 +1,98 @@
+$ cd client && npx jest --ci --coverage --verbose 2>&1 | grep -vE '^\s*$' | grep -vE '^-+\|' 
+PASS src/App.test.tsx
+  App integration
+    ✓ renders the page with no axe violations once data has loaded (331 ms)
+    ✓ has one h1 and a logical heading outline (40 ms)
+    ✓ exposes main, search and complementary landmarks, with the ad outside <main> (23 ms)
+    ✓ announces result counts in a polite, atomic live region (21 ms)
+    ✓ debounces typing into a single request and announces the new count (52 ms)
+    ✓ syncs filters to the URL and restores them on load and on Back/Forward (403 ms)
+    ✓ starts from filters in the URL (15 ms)
+    ✓ does not query the API while the form is invalid (452 ms)
+    ✓ shows an empty state with a way out, and Clear returns focus to the first field (813 ms)
+    ✓ shows an alert with a retry button when the network fails, then recovers (91 ms)
+    ✓ reports server errors (HTTP 500) (13 ms)
+    ✓ explains offline state and retries automatically on reconnect (25 ms)
+    ✓ hides the sponsor quietly if it fails to load (13 ms)
+    ✓ saves favorites, persists them, and filters to saved homes (127 ms)
+    ✓ provides a skip link to the main content (18 ms)
+PASS src/components/SearchFilters.test.tsx
+  SearchFilters
+    ✓ has no axe violations, with and without errors (126 ms)
+    ✓ is a search landmark named by its heading (6 ms)
+    ✓ binds every control to an explicit <label for> (7 ms)
+    ✓ ties hints to fields with aria-describedby (7 ms)
+    ✓ shows a described, programmatic error for invalid input (32 ms)
+    ✓ flags a maximum below the minimum (58 ms)
+    ✓ offers every property type in the select (25 ms)
+    ✓ is fully keyboard operable in a logical order with no keyboard trap (80 ms)
+    ✓ never navigates away if the form is submitted (38 ms)
+    ✓ forwards its ref to the first field so focus can return there (3 ms)
+PASS src/components/PropertyCard.test.tsx
+  PropertyCard
+    ✓ has no axe violations (79 ms)
+    ✓ is an <article> named by its heading (6 ms)
+    ✓ puts a single link inside a level-3 heading (21 ms)
+    ✓ stretches the link click target with a ::after pseudo-element (11 ms)
+    ✓ renders a favorite toggle that sits above the link overlay (8 ms)
+    ✓ toggles favorite state with the mouse without activating the link (24 ms)
+    ✓ toggles favorite state with Enter and Space (18 ms)
+    ✓ keyboard order is link then favorite button, with no keyboard trap (68 ms)
+    ✓ describes the image and labels each detail for screen readers (13 ms)
+    ✓ hides the decorative heart icon from assistive tech (6 ms)
+    ✓ supports a different heading level (5 ms)
+PASS src/components/SponsorBanner.test.tsx
+  SponsorBanner
+    ✓ has no axe violations (24 ms)
+    ✓ is a complementary landmark named "Sponsored" (3 ms)
+    ✓ shows a visible "Sponsored" label, not just color (4 ms)
+    ✓ shows the business as a heading and the announcement text (7 ms)
+    ✓ gives the CTA a name that starts with its visible text and explains the context (4 ms)
+    ✓ opens safely in a new tab and is marked as a paid link (3 ms)
+PASS src/hooks/useFavorites.test.tsx
+  useFavorites
+    ✓ toggles and persists favorites to localStorage (2 ms)
+    ✓ restores favorites saved in an earlier session (1 ms)
+    ✓ ignores corrupted storage instead of crashing (1 ms)
+    ✓ falls back to memory when localStorage throws (private mode, blocked storage) (2 ms)
+    ✓ syncs when another tab changes favorites (2 ms)
+PASS src/lib/filters.test.ts
+  parseFilters
+    ✓ reads known params from a query string
+    ✓ falls back to defaults for missing or unknown values
+    ✓ caps keyword length
+  validateFilters
+    ✓ accepts empty and whole-dollar values (1 ms)
+    ✓ rejects minPrice "abc" (1 ms)
+    ✓ rejects minPrice "-1"
+    ✓ rejects minPrice "1.5"
+    ✓ rejects minPrice "1,000" (2 ms)
+    ✓ rejects minPrice "100000001"
+    ✓ rejects max below min (4 ms)
+  toQueryString
+    ✓ omits empty values and "all"
+    ✓ round-trips through parseFilters
+    ✓ trims the keyword
+File                   | % Stmts | % Branch | % Funcs | % Lines | Uncovered Line #s 
+All files              |   98.85 |    91.52 |     100 |   99.52 |                   
+ src                   |   97.89 |    91.52 |     100 |   98.75 |                   
+  App.tsx              |     100 |    96.22 |     100 |     100 | 117,171           
+  api.ts               |      95 |       75 |     100 |     100 | 20                
+  apiConfig.ts         |       0 |        0 |     100 |       0 | 2                 
+ src/components        |     100 |    94.11 |     100 |     100 |                   
+  PropertyCard.tsx     |     100 |      100 |     100 |     100 |                   
+  SearchFilters.tsx    |     100 |    92.85 |     100 |     100 | 38                
+  SponsorBanner.tsx    |     100 |      100 |     100 |     100 |                   
+ src/hooks             |   98.86 |    73.33 |     100 |     100 |                   
+  useDebouncedValue.ts |     100 |      100 |     100 |     100 |                   
+  useFavorites.ts      |     100 |       90 |     100 |     100 | 22                
+  useOnlineStatus.ts   |     100 |       50 |     100 |     100 | 6                 
+  useProperties.ts     |   95.65 |    33.33 |     100 |     100 | 15,26             
+ src/lib               |     100 |      100 |     100 |     100 |                   
+  filters.ts           |     100 |      100 |     100 |     100 |                   
+  format.ts            |     100 |      100 |     100 |     100 |                   
+Test Suites: 6 passed, 6 total
+Tests:       60 passed, 60 total
+Snapshots:   0 total
+Time:        4.535 s
+Ran all test suites.

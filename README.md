@@ -1,0 +1,104 @@
+# Real Estate Platform
+
+Accessible property-search app: **PostgreSQL 16 + Express/TypeScript API + React/Vite/Tailwind client**, fully containerized, built to WCAG 2.1 AA. It covers the 4-week plan (environment → component library → live search → audits, CI and production build). See [`EVIDENCE.md`](EVIDENCE.md) for results and screenshots.
+
+## Quick start (development)
+
+```bash
+cp .env.example .env
+docker compose up --build -d
+./scripts/verify.sh          # 10 health and networking checks across db, api and client
+```
+
+Open <http://localhost:3000>. Edits to `client/src` and `server/src` hot-reload inside the containers.
+
+> **Changed `package.json`?** Rebuild and refresh the containers' `node_modules` volumes: `docker compose up --build -d -V`.
+
+## Production
+
+```bash
+docker compose -f docker-compose.prod.yml up --build -d     # http://localhost:8080
+```
+
+Multi-stage images. nginx serves the built app and proxies `/api` and `/health` to the API on the same origin, with security headers (CSP, X-Frame-Options and others). The API runs as a non-root user without dev dependencies. Only port 8080 is published.
+
+## Tests, lint, audits
+
+```bash
+cd client && npm test        # 60 tests: Jest + React Testing Library + jest-axe
+cd server && npm test        # 17 tests: Jest + supertest (DB mocked)
+npm run lint                 # in client/ or server/ (client uses eslint-plugin-jsx-a11y strict)
+
+# Lighthouse + @axe-core/cli inside Docker, against the production build.
+# Fails if accessibility < 100, best practices < 95, SEO < 90 or performance < 80.
+docker compose -f docker-compose.prod.yml -f docker-compose.audit.yml up --build -d web
+docker compose -f docker-compose.prod.yml -f docker-compose.audit.yml run --rm audit
+# Reports: audit/reports/*.html
+
+# Optional: axe-core across 8 interactive states (favorite pressed, error alert, mobile and more)
+AXE_JS=path/to/axe.min.js python3 audit/axe_states.py http://localhost:8080 audit/reports
+```
+
+CI (`.github/workflows/ci.yml`) runs all of this on every pull request.
+
+## Features
+
+- **Search:** keyword (title, street, city, ZIP), price range and property type. Results update as you type (350 ms debounce). Filters are mirrored in the URL, so searches can be bookmarked and shared and work with Back and Forward.
+- **Accessibility:** semantic landmarks and headings; a polite live region announces result counts; `<article>` cards with a stretched heading link and an independent favorite toggle (`aria-pressed`); explicit labels; described, programmatic errors; skip link; visible focus ring; 44 px targets; reflows at 320 px; respects reduced motion and forced colors.
+- **Resilience:** loading skeletons (no layout shift), empty state, offline banner with automatic retry, error alert with "Try again" (focus is managed), and stale requests are cancelled.
+- **Favorites:** saved in `localStorage`, falling back to memory when storage is blocked, and synced across tabs.
+
+## API
+
+| Endpoint | Notes |
+|---|---|
+| `GET /health` | `200 {"status":"healthy","database":"connected"}`, or `503` |
+| `GET /api/properties` | Optional `q` (≤100 chars), `minPrice`, `maxPrice` (non-negative integers, min ≤ max), `propertyType` (`all`, `single-family`, `condo`, `townhouse`). Bad input returns `400`. Parameterized SQL; LIKE wildcards are escaped. Sorted by price. |
+| `GET /api/sponsors` | One sponsor, or `404` |
+
+## Layout
+
+```
+real-estate-platform/
+├── docker-compose.yml            # dev: db, api, client (hot reload) + healthchecks
+├── docker-compose.prod.yml       # production: db, api, web (nginx)
+├── docker-compose.audit.yml      # Lighthouse + axe-core runner (Docker)
+├── .github/workflows/ci.yml      # lint, test, build, integration, audits
+├── EVIDENCE.md                   # results, screenshots, review and sign-off record
+├── shared/types.ts               # API contract shared by client and server
+├── server/
+│   ├── src/{index,app,db}.ts     # Express API
+│   ├── tests/app.test.ts
+│   └── db/init.sql               # schema + seed
+├── client/
+│   ├── src/App.tsx               # page: layout, search state, URL sync, live region
+│   ├── src/components/           # PropertyCard, SponsorBanner, SearchFilters (+ tests)
+│   ├── src/hooks/                # useDebouncedValue, useFavorites, useProperties, useOnlineStatus
+│   ├── src/lib/                  # filter parsing/validation, formatting
+│   └── nginx.conf                # production server config
+├── audit/                        # Dockerfile, run-audits.sh, axe_states.py
+├── docs/
+│   ├── design-tokens.md          # palette with contrast ratios, focus, targets
+│   ├── screen-reader-checklist.md
+│   └── reviews/                  # Day 18 ChatGPT + Gemini review prompts
+├── scripts/                      # verify.sh, review-bundle.sh, contrast-check.js
+└── evidence/                     # week1/, week2-4/
+```
+
+## Day-to-day
+
+```bash
+docker compose logs -f api
+docker compose down          # stop, keep data
+docker compose down -v       # wipe the DB volume (init.sql re-runs on next up)
+docker compose exec db psql -U postgres -d real_estate_db
+```
+
+## Changes from the original Part 2 tutorial
+
+- Shared types are mounted at `/shared` and imported as `../../shared/types`, which resolves the same way inside the containers and on the host.
+- Added the files the tutorial left out (tsconfig files, `index.html`, `main.tsx`, Tailwind/PostCSS config, `.dockerignore`, production Dockerfiles).
+- Removed the obsolete compose `version:` key. Healthchecks on all three services; the client waits for a healthy API.
+- `init.sql`: explicit column lists, CHECK constraints, indexes.
+- API: split into `app.ts`/`db.ts` for testing; input validation; `503` when unhealthy; no leaked DB errors; graceful SIGTERM.
+- The dev Dockerfiles fail the build if `npm install` silently fails (this happens behind TLS-inspecting proxies).

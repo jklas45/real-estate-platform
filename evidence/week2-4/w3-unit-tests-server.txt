@@ -1,0 +1,30 @@
+$ cd server && npx jest --ci --coverage --verbose 2>&1 | grep -vE '^\s*$' | grep -vE '^-+\|'
+PASS tests/app.test.ts
+  ✓ returns JSON 404 for unknown routes (2 ms)
+  GET /health
+    ✓ reports healthy when the database answers (19 ms)
+    ✓ returns 503 when the database is down (4 ms)
+  GET /api/properties
+    ✓ maps rows to the shared Property contract (3 ms)
+    ✓ builds a parameterized query from all filters (8 ms)
+    ✓ treats propertyType=all as no type filter (2 ms)
+    ✓ escapes LIKE wildcards and never concatenates input into SQL (2 ms)
+    ✓ rejects minPrice=abc with 400 (3 ms)
+    ✓ rejects maxPrice=-5 with 400 (2 ms)
+    ✓ rejects minPrice=1.5 with 400 (3 ms)
+    ✓ rejects minPrice=900&maxPrice=100 with 400 (2 ms)
+    ✓ rejects propertyType=castle with 400 (2 ms)
+    ✓ rejects q=a&q=b with 400 (2 ms)
+    ✓ rejects q=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx with 400 (2 ms)
+    ✓ hides database error details from clients (2 ms)
+  GET /api/sponsors
+    ✓ returns 404 when there are no sponsors (3 ms)
+    ✓ maps the sponsor row (2 ms)
+File      | % Stmts | % Branch | % Funcs | % Lines | Uncovered Line #s 
+All files |   97.26 |      100 |     100 |   97.01 |                   
+ app.ts   |   97.26 |      100 |     100 |   97.01 | 163-164           
+Test Suites: 1 passed, 1 total
+Tests:       17 passed, 17 total
+Snapshots:   0 total
+Time:        1.934 s, estimated 2 s
+Ran all test suites.

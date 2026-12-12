@@ -1,0 +1,19 @@
+$ ./scripts/verify.sh
+Waiting for containers to report healthy (up to 90s)...
+NAME                   IMAGE                         COMMAND                  SERVICE   CREATED              STATUS                    PORTS
+real_estate_api        real-estate-platform-api      "docker-entrypoint.s…"   api       About a minute ago   Up 44 seconds (healthy)   0.0.0.0:5000->5000/tcp
+real_estate_client     real-estate-platform-client   "docker-entrypoint.s…"   client    58 seconds ago       Up 39 seconds (healthy)   0.0.0.0:3000->3000/tcp
+real_estate_postgres   postgres:16-alpine            "docker-entrypoint.s…"   db        About a minute ago   Up 50 seconds (healthy)   0.0.0.0:5432->5432/tcp
+
+PASS  db: pg_isready inside container
+PASS  db: seed rows present
+PASS  host -> api: GET /health is healthy
+PASS  host -> api: GET /api/properties returns seed data
+PASS  host -> api: GET /api/properties?propertyType=condo filters
+PASS  host -> api: invalid minPrice is rejected with 400
+PASS  host -> api: GET /api/sponsors
+PASS  api -> db over platform-net (service name 'db')
+PASS  client -> api over platform-net (service name 'api')
+PASS  host -> client: Vite dev server serves index.html
+
+All checks passed.

@@ -1,0 +1,24 @@
+$ docker compose down -v
+ Container real_estate_client Stopping 
+ Container real_estate_client Stopped 
+ Container real_estate_client Removing 
+ Container real_estate_client Removed 
+ Container real_estate_api Stopping 
+ Container real_estate_api Stopped 
+ Container real_estate_api Removing 
+ Container real_estate_api Removed 
+ Container real_estate_postgres Stopping 
+ Container real_estate_postgres Stopped 
+ Container real_estate_postgres Removing 
+ Container real_estate_postgres Removed 
+ Network real-estate-platform_platform-net Removing 
+ Volume real-estate-platform_pgdata Removing 
+ Volume real-estate-platform_pgdata Removed 
+ Network real-estate-platform_platform-net Removed 
+$ docker compose up -d --wait
+ Container real_estate_api Healthy 
+ Container real_estate_postgres Healthy 
+ Container real_estate_client Healthy 
+
+# Row count after reset (expect 3, seed only):
+3

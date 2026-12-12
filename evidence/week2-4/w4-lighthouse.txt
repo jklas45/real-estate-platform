@@ -1,0 +1,15 @@
+$ BASE_URL=http://localhost:8080 CHROME_PATH=/usr/bin/google-chrome REPORT_DIR=audit/reports SKIP_AXE_CLI=1 ./audit/run-audits.sh
+Waiting for http://localhost:8080 ...
+Lighthouse (mobile): http://localhost:8080/
+  {"performance":99,"accessibility":100,"best-practices":96,"seo":100}
+Lighthouse (desktop): http://localhost:8080/
+  {"performance":100,"accessibility":100,"best-practices":96,"seo":100}
+Lighthouse (mobile): http://localhost:8080/?q=no-such-home
+  {"performance":100,"accessibility":100,"best-practices":96,"seo":100}
+Lighthouse (desktop): http://localhost:8080/?q=no-such-home
+  {"performance":100,"accessibility":100,"best-practices":96,"seo":100}
+Lighthouse (mobile): http://localhost:8080/?minPrice=900000&maxPrice=100
+  {"performance":100,"accessibility":100,"best-practices":96,"seo":100}
+Lighthouse (desktop): http://localhost:8080/?minPrice=900000&maxPrice=100
+  {"performance":100,"accessibility":100,"best-practices":96,"seo":100}
+All audits passed.

@@ -1,0 +1,19 @@
+# Days 16-17: Lighthouse + axe-core audits inside Docker, against the production stack.
+#   docker compose -f docker-compose.prod.yml -f docker-compose.audit.yml up --build -d web
+#   docker compose -f docker-compose.prod.yml -f docker-compose.audit.yml run --rm audit
+# HTML/JSON reports land in ./audit/reports on the host.
+
+services:
+  audit:
+    build:
+      context: ./audit
+    depends_on:
+      web:
+        condition: service_healthy
+    environment:
+      BASE_URL: http://web
+    shm_size: 1gb
+    volumes:
+      - ./audit/reports:/audit/reports
+    networks: [frontend]
+    profiles: [audit]

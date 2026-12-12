@@ -1,0 +1,4 @@
+$ curl -s -w '  HTTP %{http_code}\n' 'http://localhost:5000/api/properties?minPrice=abc'; curl -s -w '  HTTP %{http_code}\n' 'http://localhost:5000/api/properties?propertyType=castle'; curl -s -w '  HTTP %{http_code}\n' http://localhost:5000/api/sponsors
+{"error":"minPrice and maxPrice must be non-negative integers"}  HTTP 400
+{"error":"propertyType must be one of: all, single-family, condo, townhouse"}  HTTP 400
+{"id":"spon-01","businessName":"Pacific Coast Mortgage","headline":"Lock in 30-year fixed rates under 5.8% this week only.","ctaText":"Check Eligibility","targetUrl":"https://example.com/rates","logoUrl":"https://images.unsplash.com/photo-1554224155-8d04cb21cd6c?auto=format&fit=crop&w=100&q=80","logoAlt":"Pacific Coast Mortgage geometric triangle corporate emblem"}  HTTP 200

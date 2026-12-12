@@ -1,0 +1,12 @@
+$ curl -i -s http://localhost:5000/health
+HTTP/1.1 200 OK
+X-Powered-By: Express
+Access-Control-Allow-Origin: *
+Content-Type: application/json; charset=utf-8
+Content-Length: 43
+ETag: W/"2b-0uLyC4BG00O4uoU4k3RzId1VBOE"
+Date: Sat, 12 Dec 2026 00:36:37 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"status":"healthy","database":"connected"}

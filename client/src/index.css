@@ -1,0 +1,67 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    @apply bg-white text-ink antialiased;
+    /* Reserve the scrollbar's space so content doesn't shift sideways when the
+       page grows past the viewport (a source of layout shift / CLS). */
+    scrollbar-gutter: stable;
+  }
+
+  /* One consistent, high-contrast focus indicator for every focusable element.
+     Only shown for keyboard focus (:focus-visible), never removed. */
+  :focus-visible {
+    outline: 3px solid theme('colors.focus');
+    outline-offset: 2px;
+    border-radius: 2px;
+  }
+
+  /* Respect users who ask the OS for less motion. */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+
+  /* Windows High Contrast / forced colors: keep the focus ring visible. */
+  @media (forced-colors: active) {
+    :focus-visible {
+      outline-color: Highlight;
+    }
+  }
+}
+
+@layer components {
+  .skip-link {
+    @apply sr-only;
+  }
+  .skip-link:focus {
+    @apply not-sr-only fixed left-4 top-4 z-50 rounded bg-brand-600 px-4 py-2 font-semibold text-white;
+  }
+
+  .btn {
+    @apply inline-flex min-h-target items-center justify-center gap-2 rounded-md px-4 py-2 font-medium;
+  }
+  .btn-primary {
+    @apply btn bg-brand-600 text-white hover:bg-brand-700;
+  }
+  .btn-secondary {
+    @apply btn border border-field bg-white text-ink hover:bg-slate-100;
+  }
+
+  .field-label {
+    @apply mb-1 block text-sm font-medium text-ink;
+  }
+  .field-input {
+    @apply block min-h-target w-full rounded-md border border-field bg-white px-3 py-2 text-ink;
+  }
+  .field-input[aria-invalid='true'] {
+    @apply border-2 border-danger;
+  }
+}
