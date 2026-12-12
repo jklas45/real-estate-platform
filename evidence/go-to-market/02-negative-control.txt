@@ -1,0 +1,42 @@
+$ npx playwright test tests/zz-negative-control.spec.ts   # temporary probe: injects 3 violations into the live page
+Running 1 test using 1 worker
+
+  ✘  1 tests/zz-negative-control.spec.ts:5:1 › gate catches injected violations (1.2s)
+
+
+  1) tests/zz-negative-control.spec.ts:5:1 › gate catches injected violations ──────────────────────
+
+    Error: expect(received).toEqual(expected) // deep equality
+
+    - Expected  -  1
+    + Received  + 23
+
+    - Array []
+    + Array [
+    +   Object {
+    +     "elements": Array [
+    +       "#low-contrast",
+    +     ],
+    +     "impact": "serious",
+    +     "rule": "color-contrast",
+    +   },
+    +   Object {
+    +     "elements": Array [
+    +       "#no-alt",
+    +     ],
+    +     "impact": "critical",
+    +     "rule": "image-alt",
+    +   },
+    +   Object {
+    +     "elements": Array [
+    +       "#unlabeled-input",
+    +     ],
+    +     "impact": "critical",
+    +     "rule": "label",
+    +   },
+    + ]
+
+      11 |   });
+      12 |   const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+    > 13 |   expect(r.violations.map((v) => ({ rule: v.id, impact: v.impact, elements: v.nodes.map((n) => n.target.join(' ')) }))).toEqual([]);
+  1 failed

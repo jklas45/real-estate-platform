@@ -24,7 +24,7 @@ Generate production secrets first: `./scripts/generate-prod-env.sh`. Multi-stage
 
 ## MLS sync
 
-The API runs a BullMQ worker (queue `mls-sync-queue`, Redis) that imports listings from a RESO Web API (`RESO_API_BASE_URL`; a mock RESO API is bundled). Jobs retry 3 times with exponential backoff (2 s, 4 s), and failed jobs stay in Redis for inspection. A sync only inserts or updates listings, never deletes them.
+The API runs a BullMQ worker (queue `mls-sync-queue`, Redis) that imports listings from a RESO Web API (`RESO_API_BASE_URL`; a mock RESO API is bundled) every 15 minutes (`SYNC_INTERVAL_MINUTES`, `0` disables) and on demand. Jobs retry 3 times with exponential backoff (2 s, 4 s), and failed jobs stay in Redis for inspection. A sync only inserts or updates listings, never deletes them.
 
 ```bash
 # Trigger a sync (production: the admin API listens on 127.0.0.1:5000 only, and nginx refuses /api/admin/)
@@ -45,7 +45,7 @@ See `EVIDENCE.md` → "Security Hardening" for the verification results.
 
 ```bash
 cd client && npm test        # 65 tests: Jest + React Testing Library + jest-axe
-cd server && npm test        # 60 tests: Jest + supertest (DB, Redis and fetch mocked)
+cd server && npm test        # 63 tests: Jest + supertest (DB, Redis and fetch mocked)
 npm run lint                 # in client/ or server/ (client uses eslint-plugin-jsx-a11y strict)
 
 # Lighthouse + @axe-core/cli inside Docker, against the production build.
@@ -54,11 +54,16 @@ docker compose -f docker-compose.prod.yml -f docker-compose.audit.yml up --build
 docker compose -f docker-compose.prod.yml -f docker-compose.audit.yml run --rm audit
 # Reports: audit/reports/*.html
 
+# Playwright + axe-core gate (needs a running stack on :8080; CHROME_PATH=... to use an installed Chrome)
+cd client && npm run test:a11y
+
 # Optional: axe-core across 8 interactive states (favorite pressed, error alert, mobile and more)
 AXE_JS=path/to/axe.min.js python3 audit/axe_states.py http://localhost:8080 audit/reports
 ```
 
-CI (`.github/workflows/ci.yml`) runs all of this on every pull request.
+CI (`.github/workflows/ci.yml`) runs all of this on every pull request into `main`. The `build-and-audit` job is the accessibility gate; see `docs/branch-protection.md` for making the checks required.
+
+**Operations:** deploying, backups, restores, rollbacks and MLS syncs are in [`RUNBOOK.md`](RUNBOOK.md).
 
 ## Features
 
@@ -85,6 +90,7 @@ real-estate-platform/
 ├── docker-compose.audit.yml      # Lighthouse + axe-core runner (Docker)
 ├── .github/workflows/ci.yml      # lint, test, build, integration, audits
 ├── EVIDENCE.md                   # results, screenshots, review and sign-off record
+├── RUNBOOK.md                    # production deploy, backup/restore, rollback
 ├── shared/types.ts               # API contract shared by client and server
 ├── mock-reso/                    # stand-in RESO Web API (+ /status/<code> for failure drills)
 ├── server/
@@ -104,7 +110,7 @@ real-estate-platform/
 │   ├── screen-reader-checklist.md
 │   └── reviews/                  # Day 18 ChatGPT + Gemini review prompts
 ├── scripts/                      # verify.sh, review-bundle.sh, contrast-check.js
-└── evidence/                     # week1/, week2-4/, drills/
+└── evidence/                     # week1/, week2-4/, drills/, security/, go-to-market/
 ```
 
 ## Day-to-day

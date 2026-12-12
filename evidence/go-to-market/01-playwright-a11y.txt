@@ -1,0 +1,19 @@
+$ npm run test:a11y   # against the production stack on http://localhost:8080
+
+
+
+Running 11 tests using 1 worker
+
+  ✓   1 tests/a11y.spec.ts:28:5 › Accessibility & Keyboard Compliance Gate › zero WCAG 2.1 AA violations › main listing page (1.1s)
+  ✓   2 tests/a11y.spec.ts:34:5 › Accessibility & Keyboard Compliance Gate › zero WCAG 2.1 AA violations › mobile layout (375 px) (828ms)
+  ✓   3 tests/a11y.spec.ts:40:5 › Accessibility & Keyboard Compliance Gate › zero WCAG 2.1 AA violations › favorite pressed and saved-only filter (988ms)
+  ✓   4 tests/a11y.spec.ts:48:5 › Accessibility & Keyboard Compliance Gate › zero WCAG 2.1 AA violations › empty state (835ms)
+  ✓   5 tests/a11y.spec.ts:54:5 › Accessibility & Keyboard Compliance Gate › zero WCAG 2.1 AA violations › validation errors (996ms)
+  ✓   6 tests/a11y.spec.ts:60:5 › Accessibility & Keyboard Compliance Gate › zero WCAG 2.1 AA violations › service outage alert (852ms)
+  ✓   7 tests/a11y.spec.ts:70:3 › Accessibility & Keyboard Compliance Gate › keyboard reaches filters, property cards and the sponsor banner in order (701ms)
+  ✓   8 tests/a11y.spec.ts:104:3 › Accessibility & Keyboard Compliance Gate › skip link moves focus to the main content (431ms)
+  ✓   9 tests/a11y.spec.ts:113:3 › Accessibility & Keyboard Compliance Gate › keyboard focus is always visible (3 px outline) (450ms)
+  ✓  10 tests/a11y.spec.ts:126:3 › Accessibility & Keyboard Compliance Gate › favorite toggle works with the keyboard and exposes its state (414ms)
+  ✓  11 tests/a11y.spec.ts:137:3 › Accessibility & Keyboard Compliance Gate › result counts are announced in a polite live region (1.2s)
+
+  11 passed (9.6s)

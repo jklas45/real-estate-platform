@@ -263,3 +263,55 @@ Tests: server **60** (new `security.test.ts`: headers, CORS allow/deny/preflight
 **Regression after hardening:** Lighthouse accessibility **100** ×6; axe-core **0 violations** in 8 states (`06-axe-regression.png`); `verify.sh` **15/15** on the dev stack, including the new helmet and CORS checks (`07-verify-dev.png`); the dev client (3000 → API 5000, cross-origin) still loads.
 
 **Known limitation:** rate-limit counters live in each API process's memory. They reset when the API restarts, and they aren't shared across replicas. To run several API containers, switch the limiter to a Redis store (`rate-limit-redis`), which can use the Redis that's already in the stack.
+
+## Go-To-Market: CI Gate and Operations
+
+Run on 2026-12-11 (PST) on branch `feature/go-to-market-ci`. Files are in [`evidence/go-to-market/`](evidence/go-to-market/).
+
+### Part 1: Playwright + axe-core gate: **11 passed**
+
+`client/tests/a11y.spec.ts`, run with `npm run test:a11y` against the production stack (`01-playwright-a11y.png`):
+- **Zero WCAG 2.1 A/AA violations** in 6 states: main page, 375 px mobile, favorite pressed + saved-only, empty state, validation errors, outage alert.
+- **Keyboard:** full tab order (skip link → header → Keyword → Min → Max → Type → Clear → Saved-only → each card's heading link then its favorite button → sponsor CTA) with no keyboard trap; the skip link moves focus to `<main>`; a visible focus outline on every stop; the favorite toggle works with Space/Enter; result counts are announced in the polite live region.
+
+**Adapted from the guide:** its keyboard test targets `#filter-min-price` and `#filter-property-type` selects and an "Apply filters" button. This app uses labeled text fields, results that update as you type, and no Apply button, and its sponsor banner follows the results. The test asserts this app's real order.
+
+**Negative control** (`02-negative-control.png`): a temporary test injected an image with no alt text, low-contrast text and an unlabeled input into the live page. The gate **failed**, naming `#no-alt` (image-alt, critical), `#low-contrast` (color-contrast, serious) and `#unlabeled-input` (label, critical). It needed `bypassCSP`, because the production CSP blocks inline styles, so injected low-contrast styling couldn't even render otherwise.
+
+Sandbox note: `npx playwright install chromium` is blocked here (`cdn.playwright.dev`), so local runs used the installed Chrome through `CHROME_PATH`. CI installs Chromium normally.
+
+### Part 2: `build-and-audit` CI quality gate
+
+Added to `.github/workflows/ci.yml`. On every PR into `main` it:
+1. creates `.env` with **fresh random secrets** (`generate-prod-env.sh`) instead of the guide's hard-coded CI password
+2. boots the full production stack (`up --build --wait`)
+3. waits for `/health`
+4. runs the Playwright + axe-core suite
+5. uploads the HTML report, then tears down
+
+It runs next to the existing lint/test/build, `verify.sh` and Lighthouse jobs. Branch-protection steps, with the exact check names, are in [`docs/branch-protection.md`](docs/branch-protection.md). **To do (Johnny):** open the PR, confirm `build-and-audit` is green, enable protection, and screenshot the PR.
+
+### Part 3: RUNBOOK.md: commands tested
+
+[`RUNBOOK.md`](RUNBOOK.md) covers first deploy on Ubuntu 24.04, endpoints, updates, MLS sync, backup/restore, rollback and troubleshooting.
+
+| Runbook section | Tested result |
+|---|---|
+| Backup (`pg_dump --clean --if-exists`) | 5,186-byte dump; gzip/cron variant also tested (`03-runbook-backup-restore-sync.png`) |
+| Disaster + restore (single transaction, `ON_ERROR_STOP`) | Deleted a listing and the sponsor → restored to 4 listings / 1 sponsor; full delete → gzip restore → 4 listings; site served the restored data |
+| The guide's plain `pg_dump` restore | **Fails** on a live DB ("relation already exists", "duplicate key"), so the runbook uses `--clean --if-exists` |
+| Manual sync | `202 queued` → job completed (4 upserted) |
+| 15-minute schedule (new: `SYNC_INTERVAL_MINUTES`) | Ran at startup; next run stored in Redis exactly 900,000 ms later; 3 new unit tests |
+| Rollback (`git checkout <good>` + rebuild) | Healthy in ~17 s on the previous commit (scheduler absent = old code live), then rolled forward (`04-runbook-rollback.png`) |
+
+**Adapted from the guide:** the API isn't published on `:5000` publicly. It's served same-origin at `http://<SERVER_IP>/api` (health at `/health`), and admin calls go to `127.0.0.1:5000` on the server. Port 80 comes from `WEB_PORT=80` mapped to NGINX's 8080. First deploy uses `generate-prod-env.sh`, never `cp .env.example`.
+
+### Part 4: Final capstone sign-off checklist
+
+| Artifact / Check | Verification | Status |
+|---|---|---|
+| **Green CI Pipeline** | PR on GitHub showing `build-and-audit` passing | ☐ **Johnny:** open the PR from `feature/go-to-market-ci` → screenshot. All 5 jobs pass locally; the 4 earlier jobs are green on GitHub ([run](https://github.com/jklas45/real-estate-platform/actions/runs/48917982816)) |
+| **Security Hardening** | `docker exec real_estate_api_prod whoami` → `node` | ☑ `evidence/security/03-verification.png` |
+| **Chaos Drill Log** | DB disconnect, broken image fallback, screen-reader table | ☑ Drills 1–2 documented above; ☐ **Johnny:** the blindfolded NVDA columns |
+| **Live Staging URL** | Public IP/domain loads the 1/2/3-column grid with zero console errors | ☐ **Johnny:** deploy with RUNBOOK §0 (needs your cloud account). Verified on the local production stack: 1 / 2 / 3 columns at 375 / 768 / 1280 px, no horizontal scroll, **0 console errors** (`05-responsive-grid.png`, `06-grid-*.png`) |
+| **Operations Runbook** | `RUNBOOK.md` in root with tested backup/restore | ☑ Committed; every command tested (Part 3 above) |
