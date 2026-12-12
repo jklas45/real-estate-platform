@@ -50,20 +50,26 @@ for i in "${!PAGES[@]}"; do
       if (row["best-practices"] < min.b) bad.push("best-practices");
       if (row.seo < min.s) bad.push("seo");
       if (row.performance < min.p) bad.push("performance");
-      const failing = Object.values(r.audits)
-        .filter((a) => a.score !== null && a.score < 1 && a.scoreDisplayMode === "binary"
-          && r.categories.accessibility.auditRefs.some((x) => x.id === a.id))
-        .map((a) => a.id);
-      console.log("  " + JSON.stringify(row) + (failing.length ? "  a11y audits failing: " + failing.join(",") : ""));
+      // List every scored audit below 100% so CI logs show exactly what to fix.
+      const failing = [];
+      for (const [cat, c] of Object.entries(r.categories))
+        for (const ref of c.auditRefs) {
+          const a = r.audits[ref.id];
+          if (ref.weight > 0 && a.score !== null && a.score < 1) failing.push(cat + ":" + a.id);
+        }
+      console.log("  " + JSON.stringify(row));
+      if (failing.length) console.log("  audits below 100%: " + failing.join(", "));
       if (bad.length) { console.log("  BELOW THRESHOLD: " + bad.join(", ")); process.exit(1); }
     ' "$out.report.json" "$MIN_A11Y" "$MIN_BEST" "$MIN_SEO" "$MIN_PERF" || fail=1
   done
 done
 
 if [ "$SKIP_AXE_CLI" != 1 ]; then
-  urls=$(printf "$BASE_URL%s," "${PAGES[@]}")
-  echo "axe-core CLI (WCAG 2.1 A/AA + best practices): ${urls%,}"
-  axe "${urls%,}" \
+  urls=()
+  for pg in "${PAGES[@]}"; do urls+=("$BASE_URL$pg"); done
+  echo "axe-core CLI (WCAG 2.1 A/AA + best practices): ${urls[*]}"
+  # One argument per URL (a comma-joined string is treated as a single page).
+  axe "${urls[@]}" \
     --tags wcag2a,wcag2aa,wcag21a,wcag21aa,best-practice \
     --chromedriver-path "$CHROMEDRIVER_PATH" \
     --chrome-path "$CHROME_PATH" \
