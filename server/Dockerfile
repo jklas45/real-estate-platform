@@ -14,6 +14,8 @@ WORKDIR /app
 COPY server/package*.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 COPY --from=build /repo/server/dist ./dist
+# Files stay owned by root and read-only to the app user: a compromised process
+# can't rewrite its own code. The app runs as the unprivileged "node" user.
 USER node
 EXPOSE 5000
 HEALTHCHECK --interval=10s --timeout=3s --retries=3 \

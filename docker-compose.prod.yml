@@ -1,7 +1,8 @@
 # Production-like stack: multi-stage images, no source mounts, no dev servers.
 #   docker compose -f docker-compose.prod.yml up --build -d
 #   open http://localhost:8080
-# The database is not published to the host; only nginx (8080) is.
+# Only nginx (8080) is public. The API is published on 127.0.0.1:5000 for admin use;
+# PostgreSQL and Redis are not published at all.
 
 name: real-estate-platform-prod
 
@@ -64,6 +65,11 @@ services:
       REDIS_URL: ${REDIS_URL}
       RESO_API_BASE_URL: ${RESO_API_BASE_URL}
       ADMIN_API_KEY: ${ADMIN_API_KEY}
+      # Browsers load the app from nginx (same origin), so this is the only origin CORS allows.
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:8080}
+      # nginx is the one proxy in front of the API: take the client IP from X-Forwarded-For
+      # so rate limits apply per visitor, not to nginx as a whole.
+      TRUST_PROXY: 1
     # Published on the loopback interface only, for admin calls from this machine
     # (e.g. POST /api/admin/trigger-sync). nginx refuses /api/admin/ from the public side.
     ports:
@@ -71,7 +77,7 @@ services:
     networks: [backend, frontend]
 
   web:
-    container_name: real_estate_web_prod
+    container_name: real_estate_client_prod
     build:
       context: .
       dockerfile: client/Dockerfile
@@ -82,7 +88,7 @@ services:
       api:
         condition: service_healthy
     ports:
-      - "${WEB_PORT:-8080}:80"
+      - "${WEB_PORT:-8080}:8080"
     networks: [frontend]
 
 volumes:

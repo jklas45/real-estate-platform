@@ -16,7 +16,7 @@ services:
     # deployment's TLS layer (load balancer or host), not to this app.
     network_mode: "service:web"
     environment:
-      BASE_URL: http://localhost
+      BASE_URL: http://localhost:8080
     shm_size: 1gb
     volumes:
       - ./audit/reports:/audit/reports

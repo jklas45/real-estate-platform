@@ -209,3 +209,57 @@ Regression check after the fixes: axe-core **0 violations / 0 incomplete** in 8 
 | 5. Favorite | "Save Mid-Century Modern Villa to favorites, toggle button, not pressed" → Space → "pressed" | | | |
 
 Recorded by: __________ Date: ______
+
+## Security Hardening
+
+Run on 2026-12-11 (PST) on branch `feature/security-hardening` (built on `feature/chaos-resilience-drills`). Files are in [`evidence/security/`](evidence/security/).
+
+### Part 1: Secrets and Git history: **clean, no rewrite needed**
+
+`01-secrets-audit.png`: `git ls-files .env` → nothing; `git log --all -- .env` → `.env` was **never committed** on any branch. `git log --all -S "postgres_secure_pass"` → only `.env.example` (the committed dev template). The same goes for the dev admin-key placeholder. A full-history scan for credential assignments and cloud/API key formats (GitHub, OpenAI-style, AWS, private keys) found nothing.
+
+**Decision: no `filter-branch` rewrite.** The doc's scrub removes `.env` from history, but `.env` was never there. Rewriting every commit and force-pushing all branches would change nothing. The dev defaults are public on purpose, so the fix is to keep them out of production:
+- `scripts/generate-prod-env.sh` writes `.env` with `openssl rand -hex 16` (DB password) and `rand -hex 32` (admin key), `prod_re_admin` / `real_estate_prod`, `NODE_ENV=production` and `FRONTEND_URL`, at mode 600 (`02-generate-prod-env.png`; values redacted).
+- `.env.production.example` is a placeholder template; `.gitignore` now ignores every `.env.*` except the two templates.
+- The API logs a `SECURITY WARNING` at startup if production runs with the `.env.example` password or a weak admin key (unit-tested).
+
+### Parts 2–3: API hardening
+
+| Control | Implementation (`server/src/security.ts`, `app.ts`) |
+|---|---|
+| Security headers | `helmet()` (nosniff, `X-Frame-Options: SAMEORIGIN`, CSP, HSTS, COOP/CORP…) + `x-powered-by` disabled |
+| Strict CORS | Exact-match allowlist from `FRONTEND_URL` (comma-separated allowed); methods GET/POST; headers Content-Type/Authorization. Other origins get **no** `Access-Control-Allow-Origin` (not a 500 error, unlike the doc's `callback(new Error)`) |
+| Body limit | `express.json({ limit: '10kb' })`; oversized → JSON `413`, malformed → JSON `400` (no HTML stack traces) |
+| Public rate limit | 100 req / 15 min / IP on `/api/*` (`RateLimit-*` headers). `/health` is exempt so container healthchecks never trip it |
+| Strict rate limit | 5 req / hour / IP on `POST /api/admin/trigger-sync`; failed key guesses count too |
+| Real client IP | `TRUST_PROXY=1` in production: per-visitor limits behind nginx, and a forged `X-Forwarded-For` can't reset them (`04-extra-checks.png`) |
+| Input validation | `minPrice`/`maxPrice`: digits only, 0–100,000,000 (rejects `-500`, `1e5`, `1.5`, arrays) → `{"error":"Invalid minPrice parameter."}`; `propertyType`: case-insensitive allowlist; `q`: single string ≤100 chars, LIKE wildcards escaped; **`LIMIT 50`** per response |
+| Admin route | Already had the key check (constant-time, stronger than the doc's `!==`); now also `strictActionLimiter`, loopback-only port, `404` from nginx |
+| Info leaks | `/health` no longer returns raw DB driver errors in production |
+| Friendly 429 in UI | The client explains "Too many searches…" instead of showing "(429)" |
+
+Tests: server **60** (new `security.test.ts`: headers, CORS allow/deny/preflight, 413/400, 105-request → 429, admin 5/hour, brute-force counting, trusted proxy, weak-secret warning); client **65**.
+
+### Part 4: Non-root production images
+
+| Container | User | How |
+|---|---|---|
+| `real_estate_api_prod` | `node` | Multi-stage; `npm ci --omit=dev`; app files stay root-owned and read-only to `node` (stricter than the doc's `chown -R node`) |
+| `real_estate_client_prod` | `nginx` (UID 101), master **and** workers | `nginxinc/nginx-unprivileged:1.27-alpine`, listening on 8080 |
+| `real_estate_postgres_prod`, `real_estate_redis_prod` | n/a | **Not published** to the host at all |
+
+**Kept from this repo (safer than the doc's compose):** nginx serves the app and proxies `/api` on the **same origin**, so the API is published on `127.0.0.1:5000` only, not `0.0.0.0:5000`. The site stays on 8080, not 80. The images build from the repo root for `shared/` types.
+
+### Part 5: Verification: **all pass** (`03-verification.png`)
+
+| Command | Expected | Result |
+|---|---|---|
+| `docker exec real_estate_api_prod whoami` | `node` | `node` ✔ |
+| `docker exec real_estate_client_prod whoami` | `nginx` | `nginx` ✔ (master and worker processes too) |
+| `curl -I -H "Origin: https://evil-hacker-site.com" …/api/properties` | nosniff, SAMEORIGIN, no X-Powered-By, no ACAO | ✔ all four (the real origin `http://localhost:8080` does get ACAO) |
+| `curl -i "…?minPrice=-500"` | `400` + `{"error":"Invalid minPrice parameter."}` | ✔ exact |
+| 105-request loop | final requests `429` | last 5 = `429` ✔ |
+
+**Regression after hardening:** Lighthouse accessibility **100** ×6; axe-core **0 violations** in 8 states (`06-axe-regression.png`); `verify.sh` **15/15** on the dev stack, including the new helmet and CORS checks (`07-verify-dev.png`); the dev client (3000 → API 5000, cross-origin) still loads.
+
+**Known limitation:** rate-limit counters live in each API process's memory. They reset when the API restarts, and they aren't shared across replicas. To run several API containers, switch the limiter to a Redis store (`rate-limit-redis`), which can use the Redis that's already in the stack.

@@ -46,6 +46,10 @@ check "client -> api over platform-net (service name 'api')" \
   "docker compose exec -T client wget -qO- http://api:${PORT:-5000}/health"
 check "host -> client: Vite dev server serves index.html" \
   "curl -fsS $CLIENT/ | grep -q '<div id=\"root\">'"
+check "api: helmet headers set, X-Powered-By hidden" \
+  "h=\$(curl -sI $API/api/properties); echo \"\$h\" | grep -qi '^x-content-type-options: nosniff' && ! echo \"\$h\" | grep -qi '^x-powered-by'"
+check "api: CORS allows the frontend origin and refuses others" \
+  "curl -sI -H 'Origin: $CLIENT' $API/api/properties | grep -qi '^access-control-allow-origin: $CLIENT' && ! curl -sI -H 'Origin: https://evil-hacker-site.com' $API/api/properties | grep -qi '^access-control-allow-origin'"
 check "redis: responds to PING" \
   "docker compose exec -T redis redis-cli ping | grep -q PONG"
 check "api: POST /api/admin/trigger-sync without a key is rejected (401)" \

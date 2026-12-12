@@ -7,7 +7,7 @@
 # Locally: BASE_URL=http://localhost:8080 CHROME_PATH=$(which google-chrome) ./audit/run-audits.sh
 set -euo pipefail
 
-BASE_URL="${BASE_URL:-http://localhost}"
+BASE_URL="${BASE_URL:-http://localhost:8080}"
 REPORT_DIR="${REPORT_DIR:-/audit/reports}"
 CHROME_PATH="${CHROME_PATH:-/usr/bin/chromium-browser}"
 CHROMEDRIVER_PATH="${CHROMEDRIVER_PATH:-/usr/bin/chromedriver}"

@@ -64,6 +64,9 @@ services:
       REDIS_URL: ${REDIS_URL}
       RESO_API_BASE_URL: ${RESO_API_BASE_URL}
       ADMIN_API_KEY: ${ADMIN_API_KEY}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
+      # Typing in the search box with hot reload adds up fast; production keeps the default 100.
+      RATE_LIMIT_PUBLIC_MAX: ${RATE_LIMIT_PUBLIC_MAX:-1000}
     ports:
       - "${PORT}:${PORT}"
     volumes:

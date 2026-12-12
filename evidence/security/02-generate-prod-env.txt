@@ -1,0 +1,16 @@
+$ ./scripts/generate-prod-env.sh
+Wrote .env with new random secrets (mode 600).
+If the database volume already exists, recreate it so the new user/password apply:
+  docker compose -f docker-compose.prod.yml down -v && docker compose -f docker-compose.prod.yml up --build -d
+
+$ ls -l .env && git check-ignore -v .env
+-rw------- .env
+.gitignore:4:.env	.env
+
+$ grep -E "^(NODE_ENV|POSTGRES_USER|POSTGRES_DB|FRONTEND_URL)=" .env; awk -F= "/PASSWORD=|ADMIN_API_KEY=/{print \$1\"=<\"length(\$2)\" random hex chars, redacted>\"}" .env
+NODE_ENV=production
+POSTGRES_USER=prod_re_admin
+POSTGRES_DB=real_estate_prod
+FRONTEND_URL=http://localhost:8080
+POSTGRES_PASSWORD=<32 random hex chars, redacted>
+ADMIN_API_KEY=<64 random hex chars, redacted>

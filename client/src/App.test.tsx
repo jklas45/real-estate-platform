@@ -188,6 +188,12 @@ describe('App integration', () => {
     jest.useRealTimers();
   });
 
+  it('explains rate limiting (HTTP 429) in plain words', async () => {
+    handler = (url) => (url.pathname.endsWith('/sponsors') ? json(sponsor) : json({ error: 'x' }, 429));
+    render(<App />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Too many searches in a short time');
+  });
+
   it('reports server errors (HTTP 500)', async () => {
     handler = (url) => (url.pathname.endsWith('/sponsors') ? json(sponsor) : json({ error: 'x' }, 500));
     render(<App />);

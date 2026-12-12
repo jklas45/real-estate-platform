@@ -7,7 +7,7 @@ Accessible property-search app: **PostgreSQL 16 + Express/TypeScript API + React
 ```bash
 cp .env.example .env
 docker compose up --build -d
-./scripts/verify.sh          # 13 checks across db, redis, mock RESO, api and client
+./scripts/verify.sh          # 15 checks across db, redis, mock RESO, api and client
 ```
 
 Open <http://localhost:3000>. Edits to `client/src` and `server/src` hot-reload inside the containers.
@@ -20,7 +20,7 @@ Open <http://localhost:3000>. Edits to `client/src` and `server/src` hot-reload 
 docker compose -f docker-compose.prod.yml up --build -d     # http://localhost:8080
 ```
 
-Multi-stage images. nginx serves the built app and proxies `/api` and `/health` to the API on the same origin, with security headers (CSP, X-Frame-Options and others). The API runs as a non-root user without dev dependencies. Only port 8080 is published.
+Generate production secrets first: `./scripts/generate-prod-env.sh`. Multi-stage, non-root images. Unprivileged nginx serves the built app and proxies `/api` and `/health` to the API on the same origin, with security headers. Only port 8080 is public.
 
 ## MLS sync
 
@@ -33,11 +33,19 @@ curl -X POST http://localhost:5000/api/admin/trigger-sync -H "x-admin-api-key: $
 
 Set a long random `ADMIN_API_KEY` outside development. The endpoint returns 503 when the key isn't set.
 
+## Security
+
+- **Secrets:** `.env` is git-ignored and was never committed. `.env.example` holds development defaults only. For production run `./scripts/generate-prod-env.sh` (random DB password and admin key, mode 600). The API warns at startup if production uses the dev defaults.
+- **API:** helmet headers, strict CORS allowlist (`FRONTEND_URL`), 10 kb JSON bodies, rate limits (100 req / 15 min per IP on `/api`, 5 / hour on admin actions; `RATE_LIMIT_PUBLIC_MAX` / `RATE_LIMIT_STRICT_MAX` override), validated query parameters, 50-row cap.
+- **Containers:** the API runs as `node`, nginx as unprivileged `nginx` (UID 101). PostgreSQL and Redis aren't published; the API listens on `127.0.0.1:5000` only.
+
+See `EVIDENCE.md` → "Security Hardening" for the verification results.
+
 ## Tests, lint, audits
 
 ```bash
-cd client && npm test        # 64 tests: Jest + React Testing Library + jest-axe
-cd server && npm test        # 38 tests: Jest + supertest (DB, Redis and fetch mocked)
+cd client && npm test        # 65 tests: Jest + React Testing Library + jest-axe
+cd server && npm test        # 60 tests: Jest + supertest (DB, Redis and fetch mocked)
 npm run lint                 # in client/ or server/ (client uses eslint-plugin-jsx-a11y strict)
 
 # Lighthouse + @axe-core/cli inside Docker, against the production build.

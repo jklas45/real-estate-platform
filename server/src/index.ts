@@ -2,6 +2,9 @@
 import 'dotenv/config';
 import { app } from './app';
 import { pool } from './db';
+import { warnOnWeakProductionSecrets } from './security';
+
+warnOnWeakProductionSecrets();
 
 const port = Number(process.env.PORT) || 5000;
 

@@ -1,0 +1,79 @@
+# 1. Verify Non-Root Container Users
+
+$ docker exec real_estate_api_prod whoami
+node
+
+$ docker exec real_estate_client_prod whoami
+nginx
+
+$ docker exec real_estate_client_prod ps -o user,pid,args | grep -E 'USER|nginx'   # master and workers, not just the shell
+USER     PID   COMMAND
+nginx        1 nginx: master process nginx -g daemon off;
+nginx       20 nginx: worker process
+nginx       21 nginx: worker process
+nginx       42 ps -o user,pid,args
+
+# 2. Verify Helmet Security Headers & CORS Block
+
+$ curl -I -H "Origin: https://evil-hacker-site.com" http://localhost:5000/api/properties
+HTTP/1.1 200 OK
+Content-Security-Policy: default-src 'self';base-uri 'self';font-src 'self' https: data:;form-action 'self';frame-ancestors 'self';img-src 'self' data:;object-src 'none';script-src 'self';script-src-attr 'none';style-src 'self' https: 'unsafe-inline';upgrade-insecure-requests
+Cross-Origin-Opener-Policy: same-origin
+Cross-Origin-Resource-Policy: same-origin
+Origin-Agent-Cluster: ?1
+Referrer-Policy: no-referrer
+Strict-Transport-Security: max-age=31536000; includeSubDomains
+X-Content-Type-Options: nosniff
+X-DNS-Prefetch-Control: off
+X-Download-Options: noopen
+X-Frame-Options: SAMEORIGIN
+X-Permitted-Cross-Domain-Policies: none
+X-XSS-Protection: 0
+RateLimit-Policy: 100;w=900
+RateLimit: limit=100, remaining=99, reset=900
+Content-Type: application/json; charset=utf-8
+Content-Length: 1340
+ETag: W/"53c-gc3x8k6lU68i3COheUwvyks9YYc"
+Date: Sat, 12 Dec 2026 02:59:17 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+
+$ curl -sI -H "Origin: http://localhost:8080" http://localhost:5000/api/properties | grep -i "access-control-allow-origin"   # the real frontend IS allowed
+Access-Control-Allow-Origin: http://localhost:8080
+
+# 3. Verify Input Sanitization
+
+$ curl -i "http://localhost:5000/api/properties?minPrice=-500"
+HTTP/1.1 400 Bad Request
+Content-Security-Policy: default-src 'self';base-uri 'self';font-src 'self' https: data:;form-action 'self';frame-ancestors 'self';img-src 'self' data:;object-src 'none';script-src 'self';script-src-attr 'none';style-src 'self' https: 'unsafe-inline';upgrade-insecure-requests
+Cross-Origin-Opener-Policy: same-origin
+Cross-Origin-Resource-Policy: same-origin
+Origin-Agent-Cluster: ?1
+Referrer-Policy: no-referrer
+Strict-Transport-Security: max-age=31536000; includeSubDomains
+X-Content-Type-Options: nosniff
+X-DNS-Prefetch-Control: off
+X-Download-Options: noopen
+X-Frame-Options: SAMEORIGIN
+X-Permitted-Cross-Domain-Policies: none
+X-XSS-Protection: 0
+Vary: Origin
+RateLimit-Policy: 100;w=900
+RateLimit: limit=100, remaining=97, reset=900
+Content-Type: application/json; charset=utf-8
+Content-Length: 39
+ETag: W/"27-OnahFkufHxNsEGdEhE67jXCw4AU"
+Date: Sat, 12 Dec 2026 02:59:17 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"error":"Invalid minPrice parameter."}
+# 4. Verify Rate Limiting
+
+$ for i in {1..105}; do curl -s -o /dev/null -w "%{http_code}\n" http://localhost:5000/api/properties; done | tail -n 5
+429
+429
+429
+429
+429

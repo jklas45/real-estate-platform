@@ -36,6 +36,9 @@ async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
     clearTimeout(timer);
     signal?.removeEventListener('abort', onAbort);
   }
+  if (res.status === 429) {
+    throw new ApiError('Too many searches in a short time. Please wait a few minutes and try again.', 'http', 429);
+  }
   if (!res.ok) {
     throw new ApiError(`The server returned an error (${res.status}).`, 'http', res.status);
   }

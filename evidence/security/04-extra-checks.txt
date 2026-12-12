@@ -1,0 +1,24 @@
+# Extra: rate limits are per visitor behind nginx, and a forged X-Forwarded-For does not reset them
+# (TRUST_PROXY=1 trusts only the address nginx appends, never the client-supplied value)
+$ curl -sI -H 'X-Forwarded-For: 1.1.1.1' http://localhost:8080/api/properties | grep -i '^ratelimit:'
+RateLimit: limit=100, remaining=99, reset=900
+$ curl -sI -H 'X-Forwarded-For: 2.2.2.2' http://localhost:8080/api/properties | grep -i '^ratelimit:'
+RateLimit: limit=100, remaining=98, reset=900
+$ curl -sI -H 'X-Forwarded-For: 3.3.3.3' http://localhost:8080/api/properties | grep -i '^ratelimit:'
+RateLimit: limit=100, remaining=97, reset=900
+
+# Extra: admin route: strict limiter (5/hour) + key; nginx never exposes it
+$ docker restart real_estate_api_prod   # reset in-memory counters (the 105-request loop above used up this IP's /api allowance)
+$ for i in 1 2 3 4 5 6; do curl -s -o /dev/null -w "%{http_code} " -X POST http://localhost:5000/api/admin/trigger-sync -H "x-admin-api-key: wrong-$i"; done
+401 401 401 401 401 429
+$ curl -X POST http://localhost:5000/api/admin/trigger-sync -H "x-admin-api-key: <real ADMIN_API_KEY>"   # even the real key waits out the hour
+{"error":"Rate limit exceeded for this action. Try again in 1 hour."} 429
+$ curl -s -o /dev/null -w "%{http_code}\n" -X POST http://localhost:8080/api/admin/trigger-sync
+404
+
+# Extra: PostgreSQL and Redis are not reachable from the host
+$ docker port real_estate_postgres_prod; docker port real_estate_redis_prod   # (no output = not published)
+(none)
+
+$ docker exec real_estate_postgres_prod psql -U prod_re_admin -d real_estate_prod -tAc "SELECT current_user, count(*) FROM properties"
+prod_re_admin|3

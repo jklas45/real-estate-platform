@@ -1,5 +1,9 @@
 import request from 'supertest';
 
+// Rate limits get their own suite (security.test.ts); keep them out of the way here.
+process.env.RATE_LIMIT_PUBLIC_MAX = '10000';
+process.env.RATE_LIMIT_STRICT_MAX = '10000';
+
 // Mock the pg pool so these tests need no database (CI integration covers the real DB).
 const query = jest.fn();
 jest.mock('../src/db', () => ({ pool: { query: (...args: unknown[]) => query(...args) } }));
@@ -44,6 +48,15 @@ describe('GET /health', () => {
     expect(res.status).toBe(503);
     expect(res.body.status).toBe('unhealthy');
   });
+
+  it('hides driver error details in production', async () => {
+    process.env.NODE_ENV = 'production';
+    query.mockRejectedValueOnce(new Error('connect ECONNREFUSED 10.0.0.5:5432 user prod_re_admin'));
+    const res = await request(app).get('/health');
+    process.env.NODE_ENV = 'test';
+    expect(res.status).toBe(503);
+    expect(JSON.stringify(res.body)).not.toMatch(/10\.0\.0\.5|prod_re_admin/);
+  });
 });
 
 describe('GET /api/properties', () => {
@@ -81,6 +94,14 @@ describe('GET /api/properties', () => {
     expect(values).toEqual(['%pasa%', 100, 900, 'condo']);
   });
 
+  it('accepts propertyType case-insensitively and caps results at 50 rows', async () => {
+    query.mockResolvedValueOnce({ rows: [] });
+    await request(app).get('/api/properties?propertyType=Condo');
+    const [sql, values] = query.mock.calls[0];
+    expect(values).toEqual(['condo']);
+    expect(sql).toMatch(/LIMIT 50$/);
+  });
+
   it('treats propertyType=all as no type filter', async () => {
     query.mockResolvedValueOnce({ rows: [] });
     await request(app).get('/api/properties?propertyType=all');
@@ -96,11 +117,16 @@ describe('GET /api/properties', () => {
   });
 
   it.each([
-    ['minPrice=abc', /non-negative integers/],
-    ['maxPrice=-5', /non-negative integers/],
-    ['minPrice=1.5', /non-negative integers/],
+    ['minPrice=abc', /^Invalid minPrice parameter\.$/],
+    ['minPrice=-500', /^Invalid minPrice parameter\.$/],
+    ['maxPrice=-5', /^Invalid maxPrice parameter\.$/],
+    ['minPrice=1.5', /^Invalid minPrice parameter\.$/],
+    ['minPrice=1e5', /^Invalid minPrice parameter\.$/],
+    ['minPrice=100000001', /^Invalid minPrice parameter\.$/],
+    ['minPrice=1&minPrice=2', /^Invalid minPrice parameter\.$/],
     ['minPrice=900&maxPrice=100', /less than or equal/],
-    ['propertyType=castle', /propertyType must be one of/],
+    ['propertyType=castle', /^Invalid propertyType parameter\.$/],
+    ['propertyType=condo&propertyType=all', /^Invalid propertyType parameter\.$/],
     ['q=a&q=b', /single string/],
     [`q=${'x'.repeat(101)}`, /at most 100/],
   ])('rejects %s with 400', async (qs, msg) => {

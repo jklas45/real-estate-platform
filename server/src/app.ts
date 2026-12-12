@@ -1,13 +1,22 @@
 // server/src/app.ts
 import { createHash, timingSafeEqual } from 'node:crypto';
 import express, { Request, Response } from 'express';
-import cors from 'cors';
 import { pool } from './db';
+import {
+  applySecurityMiddleware,
+  jsonBodyLimit,
+  jsonErrorHandler,
+  publicApiLimiter,
+  strictActionLimiter,
+} from './security';
 import type { HealthResponse, Property, PropertyType, Sponsor } from '../../shared/types';
 
 // Not imported from shared/types: that file is type-only for the server build.
 export const PROPERTY_TYPES: readonly PropertyType[] = ['single-family', 'condo', 'townhouse'];
 const MAX_Q_LENGTH = 100;
+const MAX_PRICE = 100_000_000;
+/** Hard cap on rows per response so scrapers can't dump the table in one request. */
+export const MAX_RESULTS = 50;
 
 /** Escapes LIKE wildcards so user text matches literally. */
 const escapeLike = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
@@ -66,17 +75,21 @@ const toSponsor = (row: SponsorRow): Sponsor => ({
   logoAlt: row.logo_alt,
 });
 
-/** Parses an optional non-negative integer query param. Returns null when absent, NaN when invalid. */
+/** Parses an optional price: a whole number from 0 to MAX_PRICE. Returns null when absent, NaN when invalid. */
 const parsePrice = (value: unknown): number | null => {
   if (value === undefined || value === '') return null;
+  if (typeof value !== 'string' || !/^\d+$/.test(value)) return NaN; // rejects arrays, "1e5", "-500", " 5"
   const n = Number(value);
-  return Number.isInteger(n) && n >= 0 ? n : NaN;
+  return n <= MAX_PRICE ? n : NaN;
 };
 
 export const app = express();
 
-app.use(cors());
-app.use(express.json());
+applySecurityMiddleware(app);
+app.use(express.json({ limit: jsonBodyLimit }));
+// Tiered rate limits: every /api route, plus a much stricter one on admin actions.
+app.use('/api/', publicApiLimiter());
+const adminLimiter = strictActionLimiter();
 
 // Health check: used by the Docker healthcheck and scripts/verify.sh
 app.get('/health', async (_req: Request, res: Response<HealthResponse>) => {
@@ -84,10 +97,11 @@ app.get('/health', async (_req: Request, res: Response<HealthResponse>) => {
     await pool.query('SELECT 1');
     res.json({ status: 'healthy', database: 'connected' });
   } catch (err) {
+    // Raw driver errors reveal internals (hosts, ports, users): only expose them in development.
     res.status(503).json({
       status: 'unhealthy',
       database: 'disconnected',
-      error: (err as Error).message,
+      ...(process.env.NODE_ENV === 'production' ? {} : { error: (err as Error).message }),
     });
   }
 });
@@ -104,22 +118,20 @@ app.get('/api/properties', async (req: Request, res: Response) => {
   }
   const minPrice = parsePrice(req.query.minPrice);
   const maxPrice = parsePrice(req.query.maxPrice);
-  const propertyType = req.query.propertyType;
-
-  if (Number.isNaN(minPrice) || Number.isNaN(maxPrice)) {
-    return res.status(400).json({ error: 'minPrice and maxPrice must be non-negative integers' });
-  }
+  if (Number.isNaN(minPrice)) return res.status(400).json({ error: 'Invalid minPrice parameter.' });
+  if (Number.isNaN(maxPrice)) return res.status(400).json({ error: 'Invalid maxPrice parameter.' });
   if (minPrice !== null && maxPrice !== null && minPrice > maxPrice) {
-    return res.status(400).json({ error: 'minPrice must be less than or equal to maxPrice' });
+    return res.status(400).json({ error: 'minPrice must be less than or equal to maxPrice.' });
   }
-  if (
-    propertyType !== undefined &&
-    propertyType !== 'all' &&
-    !PROPERTY_TYPES.includes(propertyType as PropertyType)
-  ) {
-    return res.status(400).json({
-      error: `propertyType must be one of: all, ${PROPERTY_TYPES.join(', ')}`,
-    });
+
+  // Allowlist (case-insensitive); anything else is rejected before touching PostgreSQL.
+  const rawType = req.query.propertyType;
+  if (rawType !== undefined && typeof rawType !== 'string') {
+    return res.status(400).json({ error: 'Invalid propertyType parameter.' });
+  }
+  const propertyType = (rawType ?? '').toLowerCase();
+  if (propertyType && propertyType !== 'all' && !PROPERTY_TYPES.includes(propertyType as PropertyType)) {
+    return res.status(400).json({ error: 'Invalid propertyType parameter.' });
   }
 
   // Parameterized query: user input is never concatenated into SQL.
@@ -140,10 +152,10 @@ app.get('/api/properties', async (req: Request, res: Response) => {
     query += ` AND price <= $${values.length}`;
   }
   if (propertyType && propertyType !== 'all') {
-    values.push(propertyType as string);
+    values.push(propertyType);
     query += ` AND property_type = $${values.length}`;
   }
-  query += ' ORDER BY price ASC, id ASC';
+  query += ` ORDER BY price ASC, id ASC LIMIT ${MAX_RESULTS}`;
 
   try {
     const result = await pool.query<PropertyRow>(query, values);
@@ -175,7 +187,7 @@ const adminKeyMatches = (given: unknown): boolean => {
 };
 
 // POST /api/admin/trigger-sync: queue an MLS sync job. Requires the x-admin-api-key header.
-app.post('/api/admin/trigger-sync', async (req: Request, res: Response) => {
+app.post('/api/admin/trigger-sync', adminLimiter, async (req: Request, res: Response) => {
   if (!process.env.ADMIN_API_KEY) {
     return res.status(503).json({ error: 'Admin API is disabled (ADMIN_API_KEY not set)' });
   }
@@ -197,3 +209,5 @@ app.post('/api/admin/trigger-sync', async (req: Request, res: Response) => {
 app.use((_req: Request, res: Response) => {
   res.status(404).json({ error: 'Not found' });
 });
+
+app.use(jsonErrorHandler);
