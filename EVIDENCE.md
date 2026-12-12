@@ -61,7 +61,7 @@ Results: `w4-lighthouse.png`, `w4-axe-core.png`. Full reports: `evidence/week2-4
 | 5 | Audit run | `run-audits.sh` failed with a relative `REPORT_DIR` | Resolve the full path before reading results | Script passes with relative paths |
 | 6 | Production build | The prod and dev compose files shared a project name and would interfere | `name: real-estate-platform-prod` | Both stacks run side by side |
 | 7 | First CI run on GitHub | `@axe-core/cli` tested only 1 page: the three URLs were passed as one comma-joined string | One argument per URL | CI: "Testing complete of 3 pages", 0 violations each |
-| 8 | First CI run on GitHub | Best practices 79: `is-on-https` and `redirects-http`, because the audit reached nginx as `http://web` | Audit container shares web's network and tests `http://localhost` (a secure origin). **Deployment note:** serve production over HTTPS and redirect HTTP→HTTPS at the TLS layer (load balancer or host) | See CI run |
+| 8 | First CI run on GitHub | Best practices 79: `is-on-https` and `redirects-http`, because the audit reached nginx as `http://web` | Audit container shares web's network and tests `http://localhost` (a secure origin). **Deployment note:** serve production over HTTPS and redirect HTTP→HTTPS at the TLS layer (load balancer or host) | Best practices **100** on all 6 runs ([CI run](https://github.com/jklas45/real-estate-platform/actions/runs/48913536624)) |
 
 No contrast, heading-order or target-size flags were raised. Those were designed in from Week 2 (see `docs/design-tokens.md`).
 
@@ -94,10 +94,10 @@ Follow [`docs/screen-reader-checklist.md`](docs/screen-reader-checklist.md) (15 
 
 `.github/workflows/ci.yml` runs on every pull request: **server** (lint, typecheck, test, build), **client** (lint, tests including jest-axe, build), **integration** (`docker compose up --wait` + `verify.sh`), and **audit** (production stack + Lighthouse/axe-core CLI in Docker, reports uploaded as an artifact, fails below thresholds: a11y 100, best practices 95, SEO 90, performance 80).
 
-Verified here: the workflow parses as valid YAML, and the server and client jobs pass when replayed locally from a clean `npm ci` (`w2-unit-tests-client`, `w3-unit-tests-server`, `w4-lint`). **To do:** push to GitHub and link the first green run here: ______
+Verified here: the workflow parses as valid YAML, and the server and client jobs pass when replayed locally from a clean `npm ci` (`w2-unit-tests-client`, `w3-unit-tests-server`, `w4-lint`). **First green run on GitHub:** [https://github.com/jklas45/real-estate-platform/actions/runs/48913536624](https://github.com/jklas45/real-estate-platform/actions/runs/48913536624): all 4 jobs pass. On GitHub's runners (where the listing photos load), Lighthouse scores **100/100/100/100** (performance 99–100), and the real `@axe-core/cli` reports **0 violations on all 3 pages**.
 
 ## 8. Day 20: Production build validation and sign-off
 
 `w4-prod-stack.png`: all services healthy; only nginx published (8080); `/health` and `/api` proxied same-origin; SPA deep links return 200; CSP, X-Frame-Options, nosniff and Referrer-Policy headers; API runs as `node` with `NODE_ENV=production` and no dev packages; images 74 MB (web) and 201 MB (api).
 
-**Sign-off** (complete after §5–§7): ☐ AI review findings resolved ☐ Screen-reader checklist passed ☐ CI green on GitHub ☐ Signed: __________ Date: ______
+**Sign-off** (complete after §5–§7): ☐ AI review findings resolved ☐ Screen-reader checklist passed ☑ CI green on GitHub ☐ Signed: __________ Date: ______
